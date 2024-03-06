@@ -1,0 +1,15 @@
+{
+  "name": "brobitrage",
+  "version": "1.0.0",
+  "description": "The Arbitrage bro",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "noyla00@gmail.com",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+    "hardhat": "^2.21.0"
+  }
+}
