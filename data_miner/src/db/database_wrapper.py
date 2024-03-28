@@ -1,21 +1,22 @@
-from sqlalchemy import create_engine, Table, Column, Integer, String, MetaData, Float, BigInteger
+from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime
+from sqlalchemy.sql import func
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 Base = declarative_base()
 
 
 class CrossExchange(Base):
-    __tablename__ = 'cross_exchange'
-    id = Column(Integer, primary_key=True)
-    higher_exchange_id = Column(String)
-    higher_exchange_ratio = Column(Float)
-    lower_exchange_id = Column(String)
-    lower_exchange_ratio = Column(Float)
-    token_id = Column(String)
-    discovery_timestamp = Column(BigInteger)
-    gross_revenue_pct = Column(Float)
-    gross_profit_pct = Column(Float)
-
+    class CrossExchange(Base):
+        __tablename__ = 'cross_exchange'
+        id = Column(Integer, primary_key=True)
+        higher_exchange_id = Column(String)
+        higher_exchange_ratio = Column(Float)
+        lower_exchange_id = Column(String)
+        lower_exchange_ratio = Column(Float)
+        token_id = Column(String)
+        discovery_timestamp = Column(DateTime(timezone=True), default=func.now())
+        gross_revenue_pct = Column(Float)
+        gross_profit_pct = Column(Float)
 
 class ExchangeNames(Base):
     __tablename__ = 'exchange_names'
@@ -38,7 +39,7 @@ class PostgresClient:
         self.Session = sessionmaker(bind=self.engine)
 
     def add_cross_exchange_entry(self, higher_exchange_id, higher_exchange_ratio, lower_exchange_id,
-                                 lower_exchange_ratio, token_id, discovery_timestamp):
+                                 lower_exchange_ratio, token_id):
         gross_revenue_pct = (higher_exchange_ratio - lower_exchange_ratio) / lower_exchange_ratio * 100
         gross_profit_pct = gross_revenue_pct * 0.9  # Adjust this formula as per your requirement
 
@@ -47,7 +48,7 @@ class PostgresClient:
                                                  higher_exchange_ratio=higher_exchange_ratio,
                                                  lower_exchange_id=lower_exchange_id,
                                                  lower_exchange_ratio=lower_exchange_ratio,
-                                                 token_id=token_id, discovery_timestamp=discovery_timestamp,
+                                                 token_id=token_id,
                                                  gross_revenue_pct=gross_revenue_pct, gross_profit_pct=gross_profit_pct)
             session.add(cross_exchange_entry)
             session.commit()
