@@ -1,35 +1,11 @@
-from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime
-from sqlalchemy.sql import func
+from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
+from data_miner.src.db.models.cross_exchange import CrossExchange
+from data_miner.src.db.models.exchange_names import ExchangeNames
+from data_miner.src.db.models.token_names import TokenNames
+
 Base = declarative_base()
-
-
-class CrossExchange(Base):
-    class CrossExchange(Base):
-        __tablename__ = 'cross_exchange'
-        id = Column(Integer, primary_key=True)
-        higher_exchange_id = Column(String)
-        higher_exchange_ratio = Column(Float)
-        lower_exchange_id = Column(String)
-        lower_exchange_ratio = Column(Float)
-        token_id = Column(String)
-        discovery_timestamp = Column(DateTime(timezone=True), default=func.now())
-        gross_revenue_pct = Column(Float)
-        gross_profit_pct = Column(Float)
-
-class ExchangeNames(Base):
-    __tablename__ = 'exchange_names'
-    exchange_id = Column(String, primary_key=True)
-    exchange_name = Column(String)
-    exchange_symbol = Column(String)
-
-
-class TokenNames(Base):
-    __tablename__ = 'token_names'
-    token_id = Column(String, primary_key=True)
-    token_name = Column(String)
-    token_symbol = Column(String)
 
 
 class PostgresClient:
