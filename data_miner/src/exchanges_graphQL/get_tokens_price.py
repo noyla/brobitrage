@@ -35,7 +35,7 @@ def load_tokens_from_json(file_path, max_tokens=None):
         return tokens
 
 def find_arbitrage_opportunities(exchange_results):
-    # Compare prices between exchanges and find arbitrage opportunities
+    # Compare prices between exchanges_graphQL and find arbitrage opportunities
     arbitrage_opportunities = []
     exchange_names = list(exchange_results.keys())
     if len(exchange_names) < 2:
@@ -53,7 +53,7 @@ def find_arbitrage_opportunities(exchange_results):
                 arbitrage_opportunities.append({
                     'token_id': token_id,
                     'price_diff': price_diff,
-                    'exchanges': [exchange_results[exchange1][token_id]['exchange'], exchange_results[exchange2][token_id]['exchange']],
+                    'exchanges_graphQL': [exchange_results[exchange1][token_id]['exchange'], exchange_results[exchange2][token_id]['exchange']],
                     'prices': [price1, price2]
                 })
     return arbitrage_opportunities
@@ -65,7 +65,7 @@ if __name__ == "__main__":
     exchanges = [
         ExchangeClient("sushiswap", "https://api.thegraph.com/subgraphs/name/sushiswap/exchange"),
         ExchangeClient("uniswap", "https://api.thegraph.com/subgraphs/name/uniswap/uniswap-v2")
-        # Add more exchanges as needed
+        # Add more exchanges_graphQL as needed
     ]
 
     tokens = load_tokens_from_json('sushiswap_tokens.json', max_tokens=100)  # Adjust the path and max_tokens as needed
