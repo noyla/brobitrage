@@ -1,6 +1,5 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime, func
-
-from data_miner.src.db.database_wrapper import Base
+from data_miner.src.db.base import Base
 
 
 class CrossExchange(Base):

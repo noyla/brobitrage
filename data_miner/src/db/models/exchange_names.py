@@ -1,6 +1,5 @@
 from sqlalchemy import Column, String
-
-from data_miner.src.db.database_wrapper import Base
+from data_miner.src.db.base import Base
 
 
 class ExchangeNames(Base):

@@ -1,11 +1,10 @@
 from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
+from data_miner.src.db.base import Base
 from data_miner.src.db.models.cross_exchange import CrossExchange
 from data_miner.src.db.models.exchange_names import ExchangeNames
 from data_miner.src.db.models.token_names import TokenNames
-
-Base = declarative_base()
 
 
 class PostgresClient:

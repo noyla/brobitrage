@@ -1,4 +1,4 @@
-from data_miner.src.db.database_wrapper import PostgresClient
+from data_miner.src.db.repository import PostgresClient
 
 
 client = PostgresClient('mydatabase', 'myuser', 'mypassword', 'localhost')
