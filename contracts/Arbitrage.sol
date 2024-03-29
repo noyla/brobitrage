@@ -13,16 +13,14 @@ error RepayFailed(address to, address token, uint256 amount);
 
 contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     IVault private vault;
-    ISwapper private uniswapRouter;
-    ISwapper private sushiswapRouter;
+    ISwapper private swapRouter;
 
     event LoanReceived(address token, uint256 amount, address user, address collateral);
     event ArbitrageSuccessful(address fromToken, address toToken, uint256 amount);
     
-    constructor(address _vaultAddress, address _uniswapRouterAddress, address _sushiswapRouterAddress) {
+    constructor(address _vaultAddress, address swapperAddress) {
         vault = IVault(_vaultAddress);
-        uniswapRouter = Swapper(_uniswapRouterAddress);
-        sushiswapRouter = Swapper(_sushiswapRouterAddress);
+        swapRouter = ISwapper(swapperAddress);
     }
 
     function executeArbitrage(Consts.Exchanges buyExchange, Consts.Exchanges sellExchange, 
@@ -62,20 +60,21 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         uint sellAmountOut;
         if (buyExchange == Consts.Exchanges.UNISWAP) {
             // Swap fromToken to toToken in uniswap
-            buyAmountOut = uniswapRouter.swap(fromToken, toToken, amountIn);
+            buyAmountOut = swapRouter.swap(Consts.Exchanges.UNISWAP, fromToken, toToken, amountIn);
 
             // Swap toToken to fromToken in sushiswap 2
             if (sellExchange == Consts.Exchanges.SUSHISWAP) {
-                sellAmountOut = sushiswapRouter.swap(toToken, fromToken, buyAmountOut);
+                sellAmountOut = swapRouter.swap(Consts.Exchanges.SUSHISWAP, toToken, 
+                                                fromToken, buyAmountOut);
             }
 
         } else if (buyExchange == Consts.Exchanges.SUSHISWAP) {
             // Swap fromToken to toToken in sushiswap
-            buyAmountOut = sushiswapRouter.swap(fromToken, toToken, amountIn);
+            buyAmountOut = swapRouter.swap(Consts.Exchanges.SUSHISWAP, fromToken, toToken, amountIn);
 
             // Swap toToken to fromToken in uniswap
             if (sellExchange == Consts.Exchanges.UNISWAP) {
-                sellAmountOut = uniswapRouter.swap(toToken, fromToken, buyAmountOut);
+                sellAmountOut = swapRouter.swap(Consts.Exchanges.UNISWAP, toToken, fromToken, buyAmountOut);
             }
         }
 

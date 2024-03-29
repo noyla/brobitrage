@@ -6,23 +6,26 @@ import { IERC20 } from "@uniswap/v2-periphery/contracts/interfaces/IERC20.sol";
 import "@uniswap/lib/contracts/libraries/TransferHelper.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "./Ownable.sol";
+import "./Consts.sol";
 import "hardhat/console.sol";
 
 error SwapFailed(address fromToken, address toToken);
 
 interface ISwapper {
-    function swap(address, address, uint256) external returns (uint256 amountOut);
+    function swap(Consts.Exchanges exchange, address, address, uint256) external returns (uint256 amountOut);
 }
 
 contract Swapper is ISwapper, ReentrancyGuard, Ownable {
     // Swap Router
-    IUniswapV2Router02 public immutable router;
+    IUniswapV2Router02 public immutable uniswapRouter;
+    IUniswapV2Router02 public immutable sushiswapRouter;
     
-    constructor(address _routerAddress) {
-        router = IUniswapV2Router02(_routerAddress);
+    constructor(address _uniswapRouterAddress, address _sushiswapRouterAddress) {
+        uniswapRouter = IUniswapV2Router02(_uniswapRouterAddress);
+        sushiswapRouter = IUniswapV2Router02(_sushiswapRouterAddress);
     }
-    
-    function swap(address fromToken, address toToken, uint256 amountIn) external nonReentrant
+
+    function swap(Consts.Exchanges exchange, address fromToken, address toToken, uint256 amountIn) external nonReentrant
     returns (uint256 amountOut) {
     
         console.log("######## Starting swap ########");
@@ -37,6 +40,14 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
             revert("Failed to transfer tokens from liquidation contract to swapper");
         }
 
+        // Set the correct swap router
+        IUniswapV2Router02 router;
+        if (exchange == Consts.Exchanges.UNISWAP) {
+            router = uniswapRouter;
+        } else if (exchange == Consts.Exchanges.SUSHISWAP) {
+            router = sushiswapRouter;
+        }
+
         // Approve the router to spend the source token to swap.
         TransferHelper.safeApprove(fromToken, address(router), amountIn);
         console.log("AmountIn to swap %s", amountIn);
@@ -48,6 +59,7 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
         address[] memory path = new address[](2);
         path[0] = fromToken;
         path[1] = toToken;
+        
         //TODO: Currently set amountOutMin to 0. In production, 
         //      use an oracle or other data source to choose a safer value.
         uint[] memory amountsOut = router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, 
