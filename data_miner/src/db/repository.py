@@ -1,10 +1,11 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, and_
 from sqlalchemy.orm import sessionmaker
 
 from data_miner.src.db.base import Base
 from data_miner.src.db.models.cross_exchange import CrossExchange
 from data_miner.src.db.models.exchange_names import ExchangeNames
 from data_miner.src.db.models.token_names import TokenNames
+from data_miner.src.db.models.token_pairs import TokenNPairs
 
 
 class PostgresClient:
@@ -14,17 +15,18 @@ class PostgresClient:
         self.Session = sessionmaker(bind=self.engine)
 
     def add_cross_exchange_entry(self, higher_exchange_id, higher_exchange_ratio, lower_exchange_id,
-                                 lower_exchange_ratio, token_id):
-        gross_revenue_pct = (higher_exchange_ratio - lower_exchange_ratio) / lower_exchange_ratio * 100
-        gross_profit_pct = gross_revenue_pct * 0.9  # Adjust this formula as per your requirement
+                                 lower_exchange_ratio, pool_id_higher, pool_id_lower,
+                                 gross_revenue_pct, gross_profit_pct):
 
         with self.Session() as session:
             cross_exchange_entry = CrossExchange(higher_exchange_id=higher_exchange_id,
                                                  higher_exchange_ratio=higher_exchange_ratio,
                                                  lower_exchange_id=lower_exchange_id,
                                                  lower_exchange_ratio=lower_exchange_ratio,
-                                                 token_id=token_id,
-                                                 gross_revenue_pct=gross_revenue_pct, gross_profit_pct=gross_profit_pct)
+                                                 pool_id_higher=pool_id_higher,
+                                                 pool_id_lower=pool_id_lower,
+                                                 gross_revenue_pct=gross_revenue_pct,
+                                                 gross_profit_pct=gross_profit_pct)
             session.add(cross_exchange_entry)
             session.commit()
 
@@ -41,8 +43,14 @@ class PostgresClient:
             session.add(token_name_entry)
             session.commit()
 
-    def get_cross_exchange_data(self):
+    def get_cross_exchange_data(self, start_date=None, end_date=None):
         with self.Session() as session:
-            return session.query(CrossExchange, ExchangeNames, TokenNames). \
-                outerjoin(ExchangeNames, CrossExchange.higher_exchange_id == ExchangeNames.exchange_id). \
-                outerjoin(TokenNames, CrossExchange.token_id == TokenNames.token_id).all()
+            query = session.query(CrossExchange, ExchangeNames, TokenNPairs)\
+                .join(ExchangeNames, CrossExchange.higher_exchange_id == ExchangeNames.exchange_id)\
+                .join(TokenNPairs, CrossExchange.pool_id_higher == TokenNPairs.pool_id)
+
+            if start_date and end_date:
+                query = query.filter(and_(CrossExchange.discovery_timestamp >= start_date,
+                                          CrossExchange.discovery_timestamp <= end_date))
+
+            return query.all()
