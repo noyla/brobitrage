@@ -11,6 +11,6 @@ class CrossExchange(Base):
     lower_exchange_ratio = Column(Float)
     pool_id_higher = Column(String, ForeignKey('token_pairs.pool_id'))
     pool_id_lower = Column(String, ForeignKey('token_pairs.pool_id'))
-    discovery_timestamp = Column(DateTime(timezone=True), default=func.now())
+    discovery_timestamp = Column(DateTime(timezone=True), default=func.utcnow())
     gross_revenue_pct = Column(Float)
     gross_profit_pct = Column(Float)
