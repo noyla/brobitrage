@@ -5,16 +5,11 @@ from gql.transport.requests import RequestsHTTPTransport
 import os
 os.environ['WEB3_INFURA_PROJECT_ID'] = '346b7bbea8654bceb64ab5f09cfae845'
 
-
 # Sushiswap router contract address
 ROUTER_ADDRESS = "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F"
 
 # Uniswap router contract address
 UNISWAP_ROUTER_ADDRESS = "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
-
-# Common intermediate token (WETH)
-INTERMEDIATE_TOKEN = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
-
 
 def check_arbitrage_opportunity(sushiswap_price, uniswap_price, threshold):
     if sushiswap_price and uniswap_price:
@@ -23,10 +18,9 @@ def check_arbitrage_opportunity(sushiswap_price, uniswap_price, threshold):
             return True
     return False
 
-
 def main():
     # Define the arbitrage threshold (e.g., 0.005 for 0.5%)
-    arbitrage_threshold = 0.005
+    arbitrage_threshold = 0.01
 
     # Connect to the Ethereum network using Ape
     with networks.parse_network_choice("ethereum:mainnet:infura"):
@@ -40,22 +34,29 @@ def main():
             uniswap_price = get_price(uniswap_router_contract, token_pair)
 
             # Check for arbitrage opportunities
-            if sushiswap_price and uniswap_price and check_arbitrage_opportunity(sushiswap_price, uniswap_price,
-                                                                                 arbitrage_threshold):
-                # Format prices
-                formatted_sushiswap_price = sushiswap_price / 10 ** 18
-                formatted_uniswap_price = uniswap_price / 10 ** 18
+            if sushiswap_price and uniswap_price and check_arbitrage_opportunity(sushiswap_price, uniswap_price, arbitrage_threshold):
+                # Format prices using the decimals from token1
+                token1_decimals = int(token_pair["token1"]["decimals"])
+                formatted_sushiswap_price = sushiswap_price / 10 ** token1_decimals
+                formatted_uniswap_price = uniswap_price / 10 ** token1_decimals
 
                 # Calculate arbitrage percentage
-                arbitrage_percentage = abs(formatted_sushiswap_price - formatted_uniswap_price) / min(
-                    formatted_sushiswap_price, formatted_uniswap_price) * 100
+                arbitrage_percentage = abs(formatted_sushiswap_price - formatted_uniswap_price) / min(formatted_sushiswap_price, formatted_uniswap_price) * 100
 
-                # Print token pair IDs, prices on Uniswap and Sushiswap, and arbitrage percentage
-                print(f"Token Pair: {token_pair[0]} ---> {token_pair[1]}")
+                # Print token pair details, prices on Uniswap and Sushiswap, and arbitrage percentage
+                print(f"Token Pair: {token_pair['token0']['symbol']} ({token_pair['token0']['id']}) ---> {token_pair['token1']['symbol']} ({token_pair['token1']['id']})")
                 print(f"Uniswap Price: {formatted_uniswap_price:.18f}")
                 print(f"Sushiswap Price: {formatted_sushiswap_price:.18f}")
                 print(f"Arbitrage Percentage: {arbitrage_percentage:.2f}%")
+                print(f"ReserveUSD: {token_pair['reserveUSD']}")
+                print(f"Reserve0: {token_pair['reserve0']}")
+                print(f"Reserve1: {token_pair['reserve1']}")
+                print(f"TotalSupply: {token_pair['totalSupply']}")
+                print(f"VolumeToken0: {token_pair['volumeToken0']}")
+                print(f"VolumeToken1: {token_pair['volumeToken1']}")
                 print("------")
+
+
 def get_sushiswap_pairs():
     transport = RequestsHTTPTransport(
         url="https://api.thegraph.com/subgraphs/name/sushiswap/exchange",
@@ -71,10 +72,20 @@ def get_sushiswap_pairs():
                 id
                 token0 {
                     id
+                    symbol
+                    decimals
                 }
                 token1 {
                     id
+                    symbol
+                    decimals
                 }
+                reserveUSD
+                reserve0
+                reserve1
+                totalSupply
+                volumeToken0
+                volumeToken1
             }
         }
         """
@@ -87,6 +98,7 @@ def get_sushiswap_pairs():
         pair["token0"]["id"] = pair["token0"]["id"].lower()
         pair["token1"]["id"] = pair["token1"]["id"].lower()
     return result["pairs"]
+
 def get_sushiswap_tokens():
     url = "https://7ob2ikxqn7.execute-api.us-east-1.amazonaws.com/dev/swap/assets"
     response = requests.get(url)
@@ -114,22 +126,22 @@ def get_supported_token_pairs():
             continue
 
         if any(token["id"] == token0_id for token in tokens) and any(token["id"] == token1_id for token in tokens):
-            token_pairs.append((token0_id, token1_id))
+            token_pairs.append(pair)  # Append the entire pair object
 
     print("Supported token pairs:", token_pairs)
     return token_pairs
 
-
-
 def get_price(router_contract, token_pair):
     try:
-        # Use getAmountsOut() with a path through the intermediate token
-        amount_in = 1 * 10**18  # 1 token, assuming 18 decimals
-        path = [token_pair[0], INTERMEDIATE_TOKEN, token_pair[1]]
+        # Use getAmountsOut() with a direct path from token A to token B
+        token0_decimals = int(token_pair["token0"]["decimals"])  # Convert to integer
+        amount_in = 1 * 10 ** token0_decimals  # 1 token, using the decimals from token0
+        path = [token_pair["token0"]["id"], token_pair["token1"]["id"]]
         amounts_out = router_contract.getAmountsOut(amount_in, path)
         return amounts_out[-1]  # Return the last element which is the amount of token B
     except Exception as e:
         return None
+
 
 if __name__ == "__main__":
     main()
