@@ -18,9 +18,10 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     event LoanReceived(address token, uint256 amount, address user, address collateral);
     event ArbitrageSuccessful(address fromToken, address toToken, uint256 amount);
     
-    constructor(address _vaultAddress, address swapperAddress) {
+    constructor(address _vaultAddress, ISwapper _swapRouter) {
+        console.log("Vault address: %s", _vaultAddress);
         vault = IVault(_vaultAddress);
-        swapRouter = ISwapper(swapperAddress);
+        swapRouter = _swapRouter;
     }
 
     function executeArbitrage(Consts.Exchanges buyExchange, Consts.Exchanges sellExchange, 
@@ -55,15 +56,18 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         address toToken, uint256 amountIn) = 
          abi.decode(userData, (Consts.Exchanges, Consts.Exchanges, address, address, uint256));
 
-        // Perform the swaps
+        // Approve the swap router to pull the funds.
+        _approveSwapper(fromToken, amountIn);
         uint buyAmountOut;
         uint sellAmountOut;
         if (buyExchange == Consts.Exchanges.UNISWAP) {
             // Swap fromToken to toToken in uniswap
             buyAmountOut = swapRouter.swap(Consts.Exchanges.UNISWAP, fromToken, toToken, amountIn);
 
-            // Swap toToken to fromToken in sushiswap 2
+            // Swap toToken to fromToken in sushiswap
             if (sellExchange == Consts.Exchanges.SUSHISWAP) {
+                // Approve the swap router to pull the funds.
+                _approveSwapper(toToken, amountIn);
                 sellAmountOut = swapRouter.swap(Consts.Exchanges.SUSHISWAP, toToken, 
                                                 fromToken, buyAmountOut);
             }
@@ -74,6 +78,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
 
             // Swap toToken to fromToken in uniswap
             if (sellExchange == Consts.Exchanges.UNISWAP) {
+                _approveSwapper(toToken, amountIn);
                 sellAmountOut = swapRouter.swap(Consts.Exchanges.UNISWAP, toToken, fromToken, buyAmountOut);
             }
         }
@@ -90,7 +95,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     }
 
     function _repayLoan(IERC20[] memory tokens, uint256[] memory amounts, 
-                        uint256[] memory feeAmounts) internal {
+                        uint256[] memory feeAmounts) private {
         // Repay the loan
         uint256 amountToRepay = 0;
         for (uint i = 0; i < tokens.length; i++) {
@@ -109,5 +114,12 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
                 });
             }
         }
+    }
+
+    function _approveSwapper(address token, uint256 amountIn) private {
+        IERC20 tokenERC = IERC20(token);
+        console.log("Balance of token before swap (wei) %s", tokenERC.balanceOf(address(this)));
+        require(tokenERC.approve(address(swapRouter), amountIn), 
+                "Failed to approve swap contract to spend");
     }
 }

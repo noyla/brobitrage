@@ -64,6 +64,8 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
         //      use an oracle or other data source to choose a safer value.
         uint[] memory amountsOut = router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, 
                                                                 block.timestamp + 1 hours);
+        // uint[] memory amountsOut = router.swapExactETHForTokens{value: amountIn}(0, path, msg.sender, 
+        //                                                         block.timestamp + 1 hours);
 
         amountOut = amountsOut[1];
         console.log("AmountsOut: fromToken -> %s, totoken -> %s", amountsOut[0], amountsOut[1]);

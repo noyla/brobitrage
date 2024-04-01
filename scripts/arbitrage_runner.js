@@ -3,12 +3,13 @@ const hre = require("hardhat");
 const CONSTS = require("./consts")
 
 async function main() {
-    getPrices()
+    executeArbitrage()
     // transferFunds()
 }
 
-async function getPrices() {
-    const pricesContract = await ethers.getContractFactory("ContractName");
+async function executeArbitrage() {
+    
+    const arbitrageContract = await ethers.getContractFactory("ArbitrageContract");
     const contract = pricesContract.attach(
     "" // The deployed contract address
     );
@@ -24,7 +25,7 @@ async function transferFunds() {
     env.config()
     const { Web3 } = require('web3');
     const web3 = new Web3(new Web3.providers.HttpProvider(process.env.INFURA_MAINNET_URL));
-
+    
     account = web3.eth.accounts.privateKeyToAccount(process.env.HARDHAT_TEST_ACCOUNT_PRIVATE_KEY);
     // accounts = web3.eth.getAccounts()
     console.log(`Sending funds..`);
