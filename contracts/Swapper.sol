@@ -25,8 +25,8 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
         sushiswapRouter = IUniswapV2Router02(_sushiswapRouterAddress);
     }
 
-    function swap(Consts.Exchanges exchange, address fromToken, address toToken, uint256 amountIn) external nonReentrant
-    returns (uint256 amountOut) {
+    function swap(Consts.Exchanges exchange, address fromToken, address toToken, uint256 amountIn) external nonReentrant 
+     returns (uint256 amountOut) {
     
         console.log("######## Starting swap ########");
         // TransferHelper.safeApprove(fromToken, address(this), amountIn);
@@ -41,12 +41,7 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
         }
 
         // Set the correct swap router
-        IUniswapV2Router02 router;
-        if (exchange == Consts.Exchanges.UNISWAP) {
-            router = uniswapRouter;
-        } else if (exchange == Consts.Exchanges.SUSHISWAP) {
-            router = sushiswapRouter;
-        }
+        IUniswapV2Router02 router = setSwapRouter(exchange);
 
         // Approve the router to spend the source token to swap.
         TransferHelper.safeApprove(fromToken, address(router), amountIn);
@@ -62,10 +57,18 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
         
         //TODO: Currently set amountOutMin to 0. In production, 
         //      use an oracle or other data source to choose a safer value.
-        uint[] memory amountsOut = router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, 
+        uint[] memory amountsOut;
+        if (fromToken == uniswapRouter.WETH()) {
+            // When swapping WETH we use swapExactETHForTokens
+            // amountsOut = router.swapExactETHForTokens{value: amountIn}
+            //         (0, path, msg.sender, block.timestamp + 1 hours);
+            amountsOut = router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, 
                                                                 block.timestamp + 1 hours);
-        // uint[] memory amountsOut = router.swapExactETHForTokens{value: amountIn}(0, path, msg.sender, 
-        //                                                         block.timestamp + 1 hours);
+
+        } else {
+            amountsOut = router.swapExactTokensForTokens(amountIn, 1, path, msg.sender, 
+                                                                block.timestamp + 1 hours);
+        }
 
         amountOut = amountsOut[1];
         console.log("AmountsOut: fromToken -> %s, totoken -> %s", amountsOut[0], amountsOut[1]);
@@ -79,5 +82,14 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
             });
         }
         console.log("######## Finished swap ########");
+    }
+
+    function setSwapRouter(Consts.Exchanges exchange) private view 
+     returns (IUniswapV2Router02 router) {
+        if (exchange == Consts.Exchanges.UNISWAP) {
+            router = uniswapRouter;
+        } else if (exchange == Consts.Exchanges.SUSHISWAP) {
+            router = sushiswapRouter;
+        }
     }
 }

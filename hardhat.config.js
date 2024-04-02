@@ -7,7 +7,7 @@ module.exports = {
     hardhat: {
       forking: {
         url: "https://mainnet.infura.io/v3/346b7bbea8654bceb64ab5f09cfae845",
-        blockNumber: 19108413
+        blockNumber: 19567097
       }
     }
   }

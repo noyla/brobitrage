@@ -35,15 +35,17 @@ describe("Arbitrage Swap", () => {
         console.log("######### Starting ##########");
         const { arbitrage } = await loadFixture(initializeContracts);
         console.log("######### Loaded Fixture ##########");
-        // let toToken = "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84", // stETH Mainnet
-        let toToken = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC Mainnet
+    
+        let fromToken = cnst.WETH,
             // fromToken = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC Mainnet
-            // fromToken = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", // wETH Mainnet
-            fromToken = "0x6B175474E89094C44Da98b954EedeAC495271d0F", // DAI Mainnet
-            // amount = 1 * 10^18 // 1 Ether in wei
-            amount = Web3.utils.toWei(1, 'ether') / 4 // 1 Ether in wei
+            // toToken = "0x8798249c2e607446efb7ad49ec89dd1865ff4272", // xSushi Mainnet
+            // toToken = "0x00c2999c8b2adf4abc835cc63209533973718eb1", // STATE Mainnet
+            toToken = cnst.USDC,
+            
+            // amount = 1 * 10^18 swap// 1 Ether in wei
+            amount = Web3.utils.toWei(0.1, 'ether') // 1 Ether in wei
             amount = amount.toString()
-            // amount = "12500000"
+            // amount = "33726811928800"
 
         let transaction = await arbitrage
             .executeArbitrage(cnst.Exchanges.Uniswap, cnst.Exchanges.Sushiswap, fromToken, toToken, amount)
