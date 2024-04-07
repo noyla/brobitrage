@@ -68,7 +68,7 @@ def get_sushiswap_pairs():
     query = gql(
         """
         {
-            pairs(first: 100, orderBy: reserveUSD, orderDirection: desc) {
+            pairs(first: 500, orderBy: reserveUSD, orderDirection: desc) {
                 id
                 token0 {
                     id
@@ -99,6 +99,61 @@ def get_sushiswap_pairs():
         pair["token1"]["id"] = pair["token1"]["id"].lower()
     return result["pairs"]
 
+def get_uniswap_pairs():
+    transport = RequestsHTTPTransport(
+        url="https://api.thegraph.com/subgraphs/name/uniswap/uniswap-v2",
+        verify=True,
+        retries=3,
+    )
+    client = Client(transport=transport, fetch_schema_from_transport=True)
+
+    query = gql(
+        """
+        {
+            pairs(first: 500, orderBy: reserveUSD, orderDirection: desc) {
+                id
+                token0 {
+                    id
+                    symbol
+                    decimals
+                }
+                token1 {
+                    id
+                    symbol
+                    decimals
+                }
+                reserveUSD
+                reserve0
+                reserve1
+                totalSupply
+                volumeToken0
+                volumeToken1
+            }
+        }
+        """
+    )
+
+    result = client.execute(query)
+    # Convert pair IDs and token IDs to lowercase
+    for pair in result["pairs"]:
+        pair["id"] = pair["id"].lower()
+        pair["token0"]["id"] = pair["token0"]["id"].lower()
+        pair["token1"]["id"] = pair["token1"]["id"].lower()
+    return result["pairs"]
+
+# def get_uniswap_tokens():
+#     url = "https://7ob2ikxqn7.execute-api.us-east-1.amazonaws.com/dev/swap/assets"
+#     response = requests.get(url)
+#
+#     if response.status_code == 200:
+#         data = response.json()
+#         # Convert token IDs to lowercase
+#         tokens = [{k: v.lower() if k == "id" else v for k, v in token.items()} for token in data.values()]
+#         return tokens
+#     else:
+#         print(f"Error: Unable to fetch tokens from UniSwap. Status code: {response.status_code}")
+#         return []
+
 def get_sushiswap_tokens():
     url = "https://7ob2ikxqn7.execute-api.us-east-1.amazonaws.com/dev/swap/assets"
     response = requests.get(url)
@@ -113,11 +168,20 @@ def get_sushiswap_tokens():
         return []
 
 def get_supported_token_pairs():
-    tokens = get_sushiswap_tokens()
-    pairs = get_sushiswap_pairs()
+    sushiswap_tokens = get_sushiswap_tokens()
+    sushiswap_pairs = get_sushiswap_pairs()
+    uniswap_pairs = get_uniswap_pairs()
 
-    token_pairs = []
-    for pair in pairs:
+    # Convert pairs to a set of tuples (token0_id, token1_id) for intersection
+    sushiswap_pair_tuples = {(pair["token0"]["id"], pair["token1"]["id"]) for pair in sushiswap_pairs}
+    uniswap_pair_tuples = {(pair["token0"]["id"], pair["token1"]["id"]) for pair in uniswap_pairs}
+    common_pair_tuples = sushiswap_pair_tuples & uniswap_pair_tuples
+
+    # Filter pairs that are in the intersection based on token IDs
+    combined_pairs = [pair for pair in sushiswap_pairs + uniswap_pairs if (pair["token0"]["id"], pair["token1"]["id"]) in common_pair_tuples]
+
+    supported_token_pairs = []
+    for pair in combined_pairs:
         token0_id = pair["token0"]["id"]
         token1_id = pair["token1"]["id"]
 
@@ -125,11 +189,14 @@ def get_supported_token_pairs():
         if token0_id == token1_id:
             continue
 
-        if any(token["id"] == token0_id for token in tokens) and any(token["id"] == token1_id for token in tokens):
-            token_pairs.append(pair)  # Append the entire pair object
+        # Check if both tokens are in the SushiSwap token list
+        if any(token["id"] == token0_id for token in sushiswap_tokens) and any(token["id"] == token1_id for token in sushiswap_tokens):
+            supported_token_pairs.append(pair)
 
-    print("Supported token pairs:", token_pairs)
-    return token_pairs
+    print("Supported token pairs:", supported_token_pairs)
+    return supported_token_pairs
+
+
 
 def get_price(router_contract, token_pair):
     try:
