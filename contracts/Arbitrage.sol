@@ -6,7 +6,7 @@ import "@balancer-labs/v2-interfaces/contracts/vault/IVault.sol";
 import "@balancer-labs/v2-interfaces/contracts/vault/IFlashLoanRecipient.sol";
 import "./Ownable.sol";
 import "./Consts.sol";
-import {Swapper, ISwapper} from "./Swapper.sol";
+import { ISwapper } from "./Swapper.sol";
 import "hardhat/console.sol";
 
 error RepayFailed(address to, address token, uint256 amount);
@@ -35,7 +35,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         tokens[0] = IERC20(fromToken);
         uint256[] memory amounts = new uint256[](1);
         amounts[0] = amountIn;
-        console.log("Params: loan token %s, amount %s", address(tokens[0]), amounts[0]);
+        console.log("Params: loan token - %s, amount - %s", address(tokens[0]), amounts[0]);
 
         // Request the Flash Loan
         vault.flashLoan(this, tokens, amounts, _userData);
@@ -65,7 +65,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         buyAmountOut = swapper.swap(buyExchange, fromToken, toToken, amountIn);
         
         // Approve the swap router to pull the sell swap funds.
-        _approveSwapper(toToken, amountIn);
+        _approveSwapper(toToken, buyAmountOut);
 
         // Second swap
         sellAmountOut = swapper.swap(sellExchange, toToken, fromToken, buyAmountOut);
@@ -105,7 +105,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
 
     function _approveSwapper(address token, uint256 amountIn) private {
         IERC20 tokenERC = IERC20(token);
-        console.log("Balance of token before swap (wei) %s", tokenERC.balanceOf(address(this)));
+        console.log("Balance of token before swap %s", tokenERC.balanceOf(address(this)));
         require(tokenERC.approve(address(swapper), amountIn), 
                 "Failed to approve swap contract to spend");
     }

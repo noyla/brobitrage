@@ -40,7 +40,7 @@ describe("Arbitrage Swap", () => {
             // fromToken = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", // USDC Mainnet
             // toToken = "0x8798249c2e607446efb7ad49ec89dd1865ff4272", // xSushi Mainnet
             // toToken = "0x00c2999c8b2adf4abc835cc63209533973718eb1", // STATE Mainnet
-            toToken = cnst.USDC,
+            toToken = cnst.GOVI,
             
             // amount = 1 * 10^18 swap// 1 Ether in wei
             amount = Web3.utils.toWei(0.1, 'ether') // 1 Ether in wei
@@ -48,7 +48,7 @@ describe("Arbitrage Swap", () => {
             // amount = "33726811928800"
 
         let transaction = await arbitrage
-            .executeArbitrage(cnst.Exchanges.Uniswap, cnst.Exchanges.Sushiswap, fromToken, toToken, amount)
+            .executeArbitrage(cnst.Exchanges.Sushiswap, cnst.Exchanges.Uniswap, fromToken, toToken, amount)
         let result = transaction.wait()
 
         // await expect(transaction).to.emit(brobitrage, 'ArbitrageSuccessful')

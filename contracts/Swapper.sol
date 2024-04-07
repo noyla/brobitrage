@@ -29,12 +29,11 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
      returns (uint256 amountOut) {
     
         console.log("######## Starting swap ########");
-        // TransferHelper.safeApprove(fromToken, address(this), amountIn);
         
         // Transfer the specified amount of in token to this contract.
-        console.log("Amount of fromToken in wallet in wei before pulling to swapper: %s", IERC20(fromToken).balanceOf(address(this)));
+        console.log("Amount of fromToken in wallet before pulling to swapper: %s", IERC20(fromToken).balanceOf(address(this)));
         TransferHelper.safeTransferFrom(fromToken, msg.sender, address(this), amountIn);
-        console.log("Amount of fromToken in wallet in wei after pulling to swapper: %s", IERC20(fromToken).balanceOf(address(this)));
+        console.log("Amount of fromToken in wallet after pulling to swapper: %s", IERC20(fromToken).balanceOf(address(this)));
         bool success = true;
         if (!success) {
             revert("Failed to transfer tokens from liquidation contract to swapper");
