@@ -9,14 +9,16 @@ import "./Consts.sol";
 import { ISwapper } from "./Swapper.sol";
 import "hardhat/console.sol";
 
-error RepayFailed(address to, address token, uint256 amount);
-
 contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     IVault private vault;
     ISwapper private swapper;
 
-    event LoanReceived(address token, uint256 amount, address user, address collateral);
-    event ArbitrageSuccessful(address fromToken, address toToken, uint256 amount);
+    event ArbitrageSuccessful(address fromToken, address toToken, uint256 amount, 
+                              Consts.Exchanges buyExchange, Consts.Exchanges sellExchange);
+    event SwapSuccessful(Consts.Exchanges exchange, address fromToken, 
+                         address toToken, uint256 amountIn, uint256 amountOut);
+    event WithdrawSuccessful(address tokenAddress, uint256 amount, address to);
+    error RepayFailed(address to, address token, uint256 amount);
     
     constructor(address _vaultAddress, ISwapper _swapper) {
         console.log("Vault address: %s", _vaultAddress);
@@ -54,7 +56,8 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         // Extract params from user defind data
         (Consts.Exchanges buyExchange, Consts.Exchanges sellExchange, address fromToken, 
         address toToken, uint256 amountIn) = 
-         abi.decode(userData, (Consts.Exchanges, Consts.Exchanges, address, address, uint256));
+        abi.decode(userData, (Consts.Exchanges, Consts.Exchanges, address, 
+                              address, uint256));
 
         // Approve the swap router to pull the buy swap funds.
         _approveSwapper(fromToken, amountIn);
@@ -63,12 +66,14 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         uint sellAmountOut;
         // First swap
         buyAmountOut = swapper.swap(buyExchange, fromToken, toToken, amountIn);
+        emit SwapSuccessful(buyExchange, fromToken, toToken, amountIn, buyAmountOut);
         
         // Approve the swap router to pull the sell swap funds.
         _approveSwapper(toToken, buyAmountOut);
 
         // Second swap
         sellAmountOut = swapper.swap(sellExchange, toToken, fromToken, buyAmountOut);
+        emit SwapSuccessful(sellExchange, toToken, fromToken, buyAmountOut, sellAmountOut);
         
         // Check profit & Repay loan
         console.log("Total amount: %s. To repay: %s", sellAmountOut, amounts[0] + feeAmounts[0]);
@@ -76,9 +81,9 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         _repayLoan(tokens, amounts, feeAmounts);
         
         console.log("######## Flash loan repayed ########");
-        console.log("Final balance of fromToken (wei) %s", IERC20(fromToken).balanceOf(address(this)));
-        console.log("Final balance of toToken (wei) %s", IERC20(toToken).balanceOf(address(this)));
-        emit ArbitrageSuccessful(fromToken, toToken, amounts[0]);
+        console.log("Final balance of fromToken %s", IERC20(fromToken).balanceOf(address(this)));
+        console.log("Final balance of toToken %s", IERC20(toToken).balanceOf(address(this)));
+        emit ArbitrageSuccessful(fromToken, toToken, amounts[0], buyExchange, sellExchange);
     }
 
     function _repayLoan(IERC20[] memory tokens, uint256[] memory amounts, 
@@ -87,10 +92,11 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         uint256 amountToRepay = 0;
         for (uint i = 0; i < tokens.length; i++) {
             amountToRepay = amounts[i] + feeAmounts[i];
-            console.log("Amount to repay %s in wei currency in token %s", amountToRepay, address(tokens[i]));
-            console.log("Balance of token %s (wei)", IERC20(tokens[i]).balanceOf(address(this)));
+            console.log("Amount to repay %s in token %s", amountToRepay, address(tokens[i]));
+            console.log("Balance of token %s", IERC20(tokens[i]).balanceOf(address(this)));
             require(tokens[i].balanceOf(address(this)) >= amountToRepay, "Insufficient funds to repay loan");
             require(tokens[i].approve(msg.sender, amountToRepay), "Failed to approve loan repayment");
+            
             bool success = tokens[i].transfer(msg.sender, amountToRepay);
             if (!success) {
                 // Failed to approve transaction
@@ -104,9 +110,25 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     }
 
     function _approveSwapper(address token, uint256 amountIn) private {
+        // Approve Swapper contract to pull funds and execute the swap
         IERC20 tokenERC = IERC20(token);
-        console.log("Balance of token before swap %s", tokenERC.balanceOf(address(this)));
         require(tokenERC.approve(address(swapper), amountIn), 
                 "Failed to approve swap contract to spend");
+    }
+
+    function withdrawTokenFunds(address tokenAddress, uint256 amount, address to) 
+    external nonReentrant {
+        console.log("Withdrawing token %s to account %s. Amount: %s", 
+                    tokenAddress, to, amount);
+        IERC20 token = IERC20(tokenAddress);
+        uint256 tokenBalance = token.balanceOf(address(this));
+        console.log("Balance of recipient for token %s: %s", tokenAddress, token.balanceOf(to));
+        
+        require(tokenBalance > 0, "No balance for token");
+        require(token.approve(to, amount), "Failed to approve withdraw recipient");
+
+        IERC20(tokenAddress).transfer(to, amount);
+        emit WithdrawSuccessful(tokenAddress, amount, to);
+        console.log("Balance of recipient after transfer: %s", token.balanceOf(to));
     }
 }

@@ -2,32 +2,12 @@
 // const hre = require("hardhat");
 const network_helpers = require("@nomicfoundation/hardhat-network-helpers");
 const CONSTS = require("./consts")
-const { readFileSync } = require('fs');
+const helpers = require("./helpers")
 
 async function main() {
     console.log("@@@@@@@@ MAIN @@@@@@@@")
     
-    // Load opportunities from json file
-    let opportunities = readFileSync('./test/opportunities.json');
-    opportunities = JSON.parse(opportunities)
-    console.log("Opportunities: ", opportunities);
-    
-    // Deploy the contracts
-    const arbitrageContract = await _deployContracts()
-    let blockNumber = 0
-
-    // Iterate opportunities and run arbitrage
-    opportunities.forEach(async function(op) {
-            if (op.blockNumber != blockNumber) {
-                // Initiate the network fork at the desired block number 
-                await _setBlockNumber(op.blockNumber)
-                blockNumber = op.blockNumber
-            }
-            console.log("Contract address: ", arbitrageContract)
-            await executeArbitrage(arbitrageContract, op.token0, op.token1, op.amount, op.buyExchange, op.sellExchange)
-        })
-        
-    // })
+    executeBatchArbitrage('./test/opportunities.json')
     
     // _parseArguments().then(function(args) {
     //     let token0 = args[0]
@@ -46,12 +26,43 @@ async function main() {
     // transferFunds()
 }
 
+async function executeBatchArbitrage(path) {
+    try {
+        // Load opportunities from json file
+        const opportunities = await helpers.readJson(path)
+
+        // Deploy the contracts
+        const arbitrageContract = await _deployContracts()
+        let blockNumber = 0
+
+        // Iterate opportunities and run arbitrage
+        for (const op of opportunities) {
+            if (op.blockNumber != blockNumber) {
+            // Initiate the network fork at the desired block number 
+            await _setBlockNumber(op.blockNumber)
+            blockNumber = op.blockNumber
+            }
+            console.log("Contract address: ", arbitrageContract)
+    
+            await executeArbitrage(arbitrageContract, op.token0, op.token1, 
+            op.amount, op.buyExchange, op.sellExchange)
+        }
+    } catch(e) {
+        console.log(e)
+    }
+}
+
 async function executeArbitrage(contractAddress, token0, token1, amount, 
                                 buyExchange, sellExchange) {
-    const MyContract = await ethers.getContractFactory("ArbitrageContract");
-    cont = MyContract.attach(contractAddress)
-    let transaction = await cont.executeArbitrage(buyExchange, sellExchange, token0, token1, amount)
-    let result = transaction.wait()
+    try {
+        const MyContract = await ethers.getContractFactory("ArbitrageContract");
+        cont = MyContract.attach(contractAddress)
+        let transaction = await cont.executeArbitrage(buyExchange, sellExchange, token0, token1, amount)
+        let result = transaction.wait()
+    } catch(e) {
+        console.log(e)
+    }
+    
 }
 
 async function initialize(blockNumber) {
@@ -60,24 +71,30 @@ async function initialize(blockNumber) {
 }
 
 async function _deployContracts() {
-    console.log("######### Deploying Swapper ##########");
-    const swapper = await ethers.deployContract("Swapper", 
-    [CONSTS.UNISWAP_ADDRESS, CONSTS.SUSHISWAP_ADDRESS], {});
-    await swapper.waitForDeployment();
+    try {
+        console.log("######### Deploying Swapper ##########");
+        const swapper = await ethers.deployContract("Swapper", 
+        [CONSTS.UNISWAP_ADDRESS, CONSTS.SUSHISWAP_ADDRESS], {});
+        await swapper.waitForDeployment();
 
-    console.log("######### Deploying Arbitrage Contract ##########");
-    const arbitrage = await ethers.deployContract("ArbitrageContract", 
-        [CONSTS.BALANCER_VAULT_ADDRESS, swapper], {});
-    await arbitrage.waitForDeployment();
-    console.log("######### Deployed ##########");
-    return arbitrage.target
+        console.log("######### Deploying Arbitrage Contract ##########");
+        const arbitrage = await ethers.deployContract("ArbitrageContract", 
+            [CONSTS.BALANCER_VAULT_ADDRESS, swapper], {});
+        await arbitrage.waitForDeployment();
+        console.log("######### Deployed ##########");
+        console.log("Address: ", arbitrage.target)
+        return arbitrage.target
+    } catch(e) {
+        console.log(e);
+    }
+    
 }
 
 async function _setBlockNumber(blockNumber) {
     // TODO: Get this working dynamically outside of hardhat.config.js
     // await network_helpers.reset("https://mainnet.infura.io/v3/346b7bbea8654bceb64ab5f09cfae845", 
     //                       parseInt(blockNumber))
-    // console.log("Finished setting block number")
+    console.log("Finished setting block number")
     // await network_helpers.network.provider.request({
     //     method: "hardhat_reset",
     //     params: [
@@ -133,9 +150,13 @@ async function transferFunds() {
     });
 }
 
-main().catch((error) => {
+// Check if running this as the main file
+if (module.parent == null) {
+    main().catch((error) => {
     console.error(error);
     process.exitCode = 1;
   });
+}
 
-module.exports = {initialize, executeArbitrage}
+module.exports = {initialize, executeArbitrage, executeBatchArbitrage, 
+                  _deployContracts, _setBlockNumber }

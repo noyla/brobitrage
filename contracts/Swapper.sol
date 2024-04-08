@@ -31,7 +31,6 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
         console.log("######## Starting swap ########");
         
         // Transfer the specified amount of in token to this contract.
-        console.log("Amount of fromToken in wallet before pulling to swapper: %s", IERC20(fromToken).balanceOf(address(this)));
         TransferHelper.safeTransferFrom(fromToken, msg.sender, address(this), amountIn);
         console.log("Amount of fromToken in wallet after pulling to swapper: %s", IERC20(fromToken).balanceOf(address(this)));
         bool success = true;
@@ -44,10 +43,7 @@ contract Swapper is ISwapper, ReentrancyGuard, Ownable {
 
         // Approve the router to spend the source token to swap.
         TransferHelper.safeApprove(fromToken, address(router), amountIn);
-        console.log("AmountIn to swap %s", amountIn);
-        console.log("fromToken %s", fromToken);
-        console.log("toToken %s", toToken);
-        console.log("msg.sender: %s", msg.sender);
+        console.log("fromToken %s -> toToken %s", fromToken, toToken);
         
         // V2 Router
         address[] memory path = new address[](2);
