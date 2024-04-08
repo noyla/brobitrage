@@ -6,10 +6,11 @@ import os
 os.environ['WEB3_INFURA_PROJECT_ID'] = '346b7bbea8654bceb64ab5f09cfae845'
 
 # Sushiswap router contract address
-ROUTER_ADDRESS = "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F"
-
+SUSHISWAP_ROUTER_ADDRESS = "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F"
 # Uniswap router contract address
 UNISWAP_ROUTER_ADDRESS = "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D"
+UNISWAP_FACTORY_CONTRACT = "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f"
+SUSHISWAP_FACTORY_CONTRACT = "0xC0AEe478e3658e2610c5F7A4A2E1777cE9e4f2Ac"
 
 def check_arbitrage_opportunity(sushiswap_price, uniswap_price, threshold):
     if sushiswap_price and uniswap_price:
@@ -25,13 +26,19 @@ def main():
     # Connect to the Ethereum network using Ape
     with networks.parse_network_choice("ethereum:mainnet:infura"):
         # Load the Sushiswap and Uniswap router contracts
-        sushiswap_router_contract = Contract(ROUTER_ADDRESS)
+        sushiswap_router_contract = Contract(SUSHISWAP_ROUTER_ADDRESS)
         uniswap_router_contract = Contract(UNISWAP_ROUTER_ADDRESS)
+        # uniswap_factory_contract = Contract(UNISWAP_FACTORY_CONTRACT)
+        # sushiswap_factory_contract = Contract(SUSHISWAP_FACTORY_CONTRACT)
 
         # Fetch prices for all supported token pairs and check for arbitrage opportunities
         for token_pair in get_supported_token_pairs():
+            print("Getting price sushiswap")
             sushiswap_price = get_price(sushiswap_router_contract, token_pair)
+            # sushiswap_price = get_price_cumulative(sushiswap_factory_contract, token_pair)
+            print("Getting price uniswap")
             uniswap_price = get_price(uniswap_router_contract, token_pair)
+            # uniswap_price = get_price_cumulative(uniswap_factory_contract, token_pair)
 
             # Check for arbitrage opportunities
             if sushiswap_price and uniswap_price and check_arbitrage_opportunity(sushiswap_price, uniswap_price, arbitrage_threshold):
@@ -49,6 +56,8 @@ def main():
                 print(f"Sushiswap Price: {formatted_sushiswap_price:.18f}")
                 print(f"Arbitrage Percentage: {arbitrage_percentage:.2f}%")
                 print(f"ReserveUSD: {token_pair['reserveUSD']}")
+                print(f"ReserveETH: {token_pair['reserveETH']}")
+                print(f"TrackedReserveETH: {token_pair['trackedReserveETH']}")
                 print(f"Reserve0: {token_pair['reserve0']}")
                 print(f"Reserve1: {token_pair['reserve1']}")
                 print(f"TotalSupply: {token_pair['totalSupply']}")
@@ -80,6 +89,8 @@ def get_sushiswap_pairs():
                     symbol
                     decimals
                 }
+                reserveETH
+    			trackedReserveETH
                 reserveUSD
                 reserve0
                 reserve1
@@ -207,7 +218,50 @@ def get_price(router_contract, token_pair):
         amounts_out = router_contract.getAmountsOut(amount_in, path)
         return amounts_out[-1]  # Return the last element which is the amount of token B
     except Exception as e:
-        return None
+        print(e)
+
+def get_price_cumulative(factory_contract, token_pair):
+    try:
+        # Retrieve using Pair contract
+        token0 = token_pair['token0']['id']
+        token1 = token_pair['token1']['id']
+        print(f"Token0: {token0}. Token1: {token1}")
+        pair_address = factory_contract.getPair(token0, token1)
+        if pair_address == "0x0000000000000000000000000000000000000000":
+            return 0
+        pair_contract = Contract(pair_address)
+        print(f"Printing kLast for pair address {pair_address}")
+        print("kLast", pair_contract.kLast())
+        print("price0CumulativeLast", pair_contract.price0CumulativeLast())
+        print("price1CumulativeLast", pair_contract.price1CumulativeLast())
+        print("getReserves", pair_contract.getReserves())
+
+        # Fetch decimals for each token
+        decimals0 = token_pair['token0']['decimals']
+        decimals1 = token_pair['token1']['decimals']
+
+        # Adjust reserves for decimals
+        adjusted_reserve0 = pair_contract.price0CumulativeLast() / (10**int(decimals0))
+        adjusted_reserve1 = pair_contract.price1CumulativeLast() / (10**int(decimals1))
+
+        # Calculate adjusted price for Token0 in terms of Token1
+        if adjusted_reserve1 > 0:
+            price0_in_terms_of_1 = adjusted_reserve0 / adjusted_reserve1
+        else:
+            price0_in_terms_of_1 = "Infinite or Undefined"
+
+        # Calculate adjusted price for Token1 in terms of Token0
+        if adjusted_reserve0 > 0:
+            price1_in_terms_of_0 = adjusted_reserve1 / adjusted_reserve0
+        else:
+            price1_in_terms_of_0 = "Infinite or Undefined"
+
+        print(f"Price of 1 {token_pair['token0']['symbol']} in {token_pair['token1']['symbol']}: {price1_in_terms_of_0}")
+        print(f"Price of 1 {token_pair['token1']['symbol']} in {token_pair['token0']['symbol']}: {price0_in_terms_of_1}")
+
+        return pair_contract.kLast()
+    except Exception as e:
+        print(e)
 
 
 if __name__ == "__main__":
