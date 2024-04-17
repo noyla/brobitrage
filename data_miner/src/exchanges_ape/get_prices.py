@@ -87,7 +87,7 @@ def main():
     # Output the JSON object to a file or print it
     print(arbitrage_opportunities)
     try:
-        with open('arbitrage_opportunities.json', 'w') as f:
+        with open('opportunities.json', 'w') as f:
             json.dump(arbitrage_opportunities, f, indent=4)
     except Exception as e:
         print("Failed to write file:", e)
