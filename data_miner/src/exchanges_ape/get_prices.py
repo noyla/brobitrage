@@ -4,6 +4,7 @@ from gql import gql, Client
 from gql.transport.requests import RequestsHTTPTransport
 import os
 import json
+from web3 import Web3
 
 os.environ['WEB3_INFURA_PROJECT_ID'] = '346b7bbea8654bceb64ab5f09cfae845'
 
@@ -21,7 +22,39 @@ def check_arbitrage_opportunity(sushiswap_price, uniswap_price, threshold):
             return True
     return False
 
+def create_arbitrage_opportunity(token_pair, sushiswap_price, uniswap_price, arbitrage_percentage, block_number):
+    return {
+        "blockNumber": block_number,
+        "token0": token_pair['token0']['id'],
+        "token1": token_pair['token1']['id'],
+        "amount": token_pair.get('reserveUSD', 0),  # Assuming 'amount' is related to 'reserveUSD'
+        "buyExchange": 1 if sushiswap_price > uniswap_price else 0,
+        "sellExchange": 0 if sushiswap_price > uniswap_price else 1,
+        "arbitrage_percentage": arbitrage_percentage
+    }
+
 def main():
+    print("Current Working Directory:", os.getcwd())
+
+    arbitrage_opportunities = []
+
+    # Retrieve the Infura project ID from the environment variable
+    infura_project_id = os.environ.get('WEB3_INFURA_PROJECT_ID')
+    if not infura_project_id:
+        print("Infura project ID not set in environment variables.")
+        return
+
+    # Connect to the Ethereum network using Web3
+    web3 = Web3(Web3.HTTPProvider(f'https://mainnet.infura.io/v3/{infura_project_id}'))
+
+    # Ensure that connection is established
+    if not web3.is_connected():
+        print("Failed to connect to the Ethereum network")
+        return
+
+    # Fetch the current block number
+    current_block_number = web3.eth.block_number
+
     # Define the arbitrage threshold (e.g., 0.005 for 0.5%)
     arbitrage_threshold = 0.01
 
@@ -46,20 +79,18 @@ def main():
                 # Calculate arbitrage percentage
                 arbitrage_percentage = abs(formatted_sushiswap_price - formatted_uniswap_price) / min(formatted_sushiswap_price, formatted_uniswap_price) * 100
 
-                # Print token pair details, prices on Uniswap and Sushiswap, and arbitrage percentage
-                print(f"Token Pair: {token_pair['token0']['symbol']} ({token_pair['token0']['id']}) ---> {token_pair['token1']['symbol']} ({token_pair['token1']['id']})")
-                print(f"Uniswap Price: {formatted_uniswap_price:.18f}")
-                print(f"Sushiswap Price: {formatted_sushiswap_price:.18f}")
-                print(f"Arbitrage Percentage: {arbitrage_percentage:.2f}%")
-                print(f"ReserveUSD: {token_pair['reserveUSD']}")
-                print(f"Reserve0: {token_pair['reserve0']}")
-                print(f"Reserve1: {token_pair['reserve1']}")
-                print(f"TotalSupply: {token_pair['totalSupply']}")
-                print(f"VolumeToken0: {token_pair['volumeToken0']}")
-                print(f"VolumeToken1: {token_pair['volumeToken1']}")
-                print("------")
+                # Create JSON object for arbitrage opportunity
+                opportunity = create_arbitrage_opportunity(token_pair, sushiswap_price, uniswap_price,
+                                                           arbitrage_percentage, current_block_number)
+                arbitrage_opportunities.append(opportunity)
 
-
+    # Output the JSON object to a file or print it
+    print(arbitrage_opportunities)
+    try:
+        with open('arbitrage_opportunities.json', 'w') as f:
+            json.dump(arbitrage_opportunities, f, indent=4)
+    except Exception as e:
+        print("Failed to write file:", e)
 
 
 def get_ethereum_token_addresses():
