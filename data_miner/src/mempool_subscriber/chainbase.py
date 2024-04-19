@@ -1,6 +1,10 @@
 import aiohttp
 import asyncio
 from collections import deque
+from decimal import Decimal, getcontext
+
+# Set the precision for Decimal operations
+getcontext().prec = 28
 
 transaction_queue = deque()
 
@@ -41,22 +45,46 @@ async def process_transactions(session, api_key, network):
                 "id": 1
             }
             async with session.post(url, json=payload) as response:
-                transaction_details = await response.json()
-                print_transaction_details(transaction_details['result'])
+                response_json = await response.json()
+                if 'result' in response_json:
+                    print_transaction_details(response_json['result'])
+                elif 'error' in response_json:
+                    print(f"Error fetching transaction details: {response_json['error']}")
+                else:
+                    print("Unexpected response structure:", response_json)
         await asyncio.sleep(1)
 
 
 def print_transaction_details(tx):
-    print(f"Transaction Hash: {tx.get('hash', 'N/A')}")
-    print(f"From: {tx.get('from', 'N/A')}")
-    print(f"To: {tx.get('to', 'N/A')}")
-    print(f"Value: {int(tx.get('value', '0x0'), 16) / 1e18} ETH")  # Convert from Wei to ETH
-    print(f"Gas: {int(tx.get('gas', '0x0'), 16)}")
-    print(f"Gas Price: {int(tx.get('gasPrice', '0x0'), 16)} Wei" if 'gasPrice' in tx else "N/A")
-    print(f"Max Fee Per Gas: {int(tx.get('maxFeePerGas', '0x0'), 16)} Wei" if 'maxFeePerGas' in tx else "N/A")
-    print(
-        f"Max Priority Fee Per Gas: {int(tx.get('maxPriorityFeePerGas', '0x0'), 16)} Wei" if 'maxPriorityFeePerGas' in tx else "N/A")
-    print(f"Input Data: {tx.get('input', 'N/A')}")
+    wei_to_ether = Decimal('1000000000000000000')  # 1 Ether = 10^18 Wei
+
+    # Extracting the transaction details
+    tx_hash = tx.get('hash', 'N/A')
+    sender = tx.get('from', 'N/A')
+    receiver = tx.get('to', 'N/A')
+    value_wei = Decimal(int(tx.get('value', '0x0'), 16))  # Convert hex to int then to Decimal
+    value_ether = value_wei / wei_to_ether
+    gas = Decimal(int(tx.get('gas', '0x0'), 16))
+    max_fee_per_gas_wei = Decimal(int(tx.get('maxFeePerGas', '0x0'), 16))
+    max_fee_per_gas_ether = max_fee_per_gas_wei / wei_to_ether
+    max_priority_fee_per_gas_wei = Decimal(int(tx.get('maxPriorityFeePerGas', '0x0'), 16))
+    max_priority_fee_per_gas_ether = max_priority_fee_per_gas_wei / wei_to_ether
+    input_data = tx.get('input', 'N/A')
+
+    # Calculating the total max fees
+    total_max_fee_wei = max_fee_per_gas_wei * gas
+    total_max_fee_ether = total_max_fee_wei / wei_to_ether
+
+    # Display the details
+    print(f"Transaction Hash: {tx_hash}")
+    print(f"From: {sender}")
+    print(f"To: {receiver}")
+    print(f"Value: {value_ether:.18f} ETH")
+    print(f"Gas Limit: {gas}")
+    print(f"Max Fee Per Gas: {max_fee_per_gas_ether:.18f} ETH")
+    print(f"Max Priority Fee Per Gas: {max_priority_fee_per_gas_ether:.18f} ETH")
+    print(f"Total Maximum Fee: {total_max_fee_ether:.18f} ETH")
+    print(f"Input Data: {input_data}")
     print("-" * 40)
 
 
