@@ -33,7 +33,7 @@ async def fetch_new_transactions(session, api_key, network):
             await asyncio.sleep(.1)
 
 
-async def process_transactions(session, api_key, network):
+async def process_transactions(session, api_key, network, transaction_queue):
     url = f'https://{network}.s.chainbase.online/v1/{api_key}'
     while True:
         if transaction_queue:
