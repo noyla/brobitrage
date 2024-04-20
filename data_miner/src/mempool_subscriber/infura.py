@@ -6,8 +6,8 @@ from websockets import connect
 
 key = '8e65907fee914f52a86c1915e5eb6cf1'
 
-infura_ws_url = f'wss://sepolia.infura.io/ws/v3/{key}'
-infura_http_url = f'https://sepolia.infura.io/v3/{key}'
+infura_ws_url = f'wss://mainnet.infura.io/ws/v3/{key}'
+infura_http_url = f'https://mainnet.infura.io/v3/{key}'
 web3 = Web3(Web3.HTTPProvider(infura_http_url))
 
 
