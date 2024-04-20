@@ -30,7 +30,7 @@ async def fetch_new_transactions(session, api_key, network):
                 transactions = (await response.json())['result']
                 for tx_hash in transactions:
                     transaction_queue.append(tx_hash)
-            await asyncio.sleep(2)
+            await asyncio.sleep(.1)
 
 
 async def process_transactions(session, api_key, network):
@@ -52,7 +52,7 @@ async def process_transactions(session, api_key, network):
                     print(f"Error fetching transaction details: {response_json['error']}")
                 else:
                     print("Unexpected response structure:", response_json)
-        await asyncio.sleep(1)
+        await asyncio.sleep(0.01)
 
 
 def print_transaction_details(tx):
