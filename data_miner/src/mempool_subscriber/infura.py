@@ -1,11 +1,12 @@
 import asyncio
 import json
+import os
 import requests
 from web3 import Web3
 from websockets import connect
 from collections import deque
 
-key = '8e65907fee914f52a86c1915e5eb6cf1'
+key = os.environ['WEB3_INFURA_PROJECT_ID']
 
 infura_ws_url = f'wss://mainnet.infura.io/ws/v3/{key}'
 infura_http_url = f'https://mainnet.infura.io/v3/{key}'

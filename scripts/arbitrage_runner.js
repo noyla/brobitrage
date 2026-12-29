@@ -92,7 +92,7 @@ async function _deployContracts() {
 
 async function _setBlockNumber(blockNumber) {
     // TODO: Get this working dynamically outside of hardhat.config.js
-    // await network_helpers.reset("https://mainnet.infura.io/v3/346b7bbea8654bceb64ab5f09cfae845", 
+    // await network_helpers.reset(process.env.INFURA_MAINNET_URL, 
     //                       parseInt(blockNumber))
     console.log("Finished setting block number")
     // await network_helpers.network.provider.request({
@@ -100,7 +100,7 @@ async function _setBlockNumber(blockNumber) {
     //     params: [
     //       {
     //         forking: {
-    //           url: "https://mainnet.infura.io/v3/346b7bbea8654bceb64ab5f09cfae845",
+    //           url: process.env.INFURA_MAINNET_URL,
     //           blockNumber: blockNumber,
     //         },
     //       },

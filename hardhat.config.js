@@ -1,3 +1,4 @@
+require("dotenv").config();
 require("@nomicfoundation/hardhat-toolbox");
 const helpers = require("./scripts/helpers")
 
@@ -54,11 +55,12 @@ module.exports = {
   solidity: "0.8.24",
   networks: {
     hardhat: {
-      forking: {
-        url: "https://mainnet.infura.io/v3/346b7bbea8654bceb64ab5f09cfae845",
+      // Without an RPC URL Hardhat runs a plain local chain, which is enough for test/Security.js
+      forking: process.env.INFURA_MAINNET_URL ? {
+        url: process.env.INFURA_MAINNET_URL,
         blockNumber: 19582097
         // blockNumber: 19567097
-      }
+      } : undefined
     }
   }
 };

@@ -1,5 +1,6 @@
 import aiohttp
 import asyncio
+import os
 from collections import deque
 from decimal import Decimal, getcontext
 
@@ -96,6 +97,6 @@ async def main(api_key, network):
 
 
 if __name__ == "__main__":
-    api_key = '2fKHzc3WisZlqBKJUPZ7ELIoO6V'  # Replace with your actual API key
+    api_key = os.environ['CHAINBASE_API_KEY']
     network = 'ethereum-mainnet'  # Example network
     asyncio.run(main(api_key, network))

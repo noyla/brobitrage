@@ -12,6 +12,8 @@ import "hardhat/console.sol";
 contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     IVault private vault;
     ISwapper private swapper;
+    // Hash of the loan request we are waiting for. Zero when no loan is expected.
+    bytes32 private pendingLoan;
 
     event ArbitrageSuccessful(address fromToken, address toToken, uint256 amount, 
                               Consts.Exchanges buyExchange, Consts.Exchanges sellExchange);
@@ -40,6 +42,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         console.log("Params: loan token - %s, amount - %s", address(tokens[0]), amounts[0]);
 
         // Request the Flash Loan
+        pendingLoan = keccak256(_userData);
         vault.flashLoan(this, tokens, amounts, _userData);
     }
 
@@ -52,6 +55,11 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         console.log("######## Flash loan received ########");
         console.log("Fees to repay: %s", feeAmounts[0]);
         require(msg.sender == address(vault), "Received flash loan from unfamiliar sender");
+        // Anyone can ask the vault to send a flash loan here with userData of their choice,
+        // so only accept the exact loan executeArbitrage requested, and only once.
+        require(pendingLoan != bytes32(0) && keccak256(userData) == pendingLoan, 
+                "Flash loan not requested by owner");
+        pendingLoan = bytes32(0);
 
         // Extract params from user defind data
         (Consts.Exchanges buyExchange, Consts.Exchanges sellExchange, address fromToken, 
@@ -117,7 +125,7 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
     }
 
     function withdrawTokenFunds(address tokenAddress, uint256 amount, address to) 
-    external nonReentrant {
+    external nonReentrant onlyOwner {
         console.log("Withdrawing token %s to account %s. Amount: %s", 
                     tokenAddress, to, amount);
         IERC20 token = IERC20(tokenAddress);
@@ -125,9 +133,10 @@ contract ArbitrageContract is IFlashLoanRecipient, ReentrancyGuard, Ownable {
         console.log("Balance of recipient for token %s: %s", tokenAddress, token.balanceOf(to));
         
         require(tokenBalance > 0, "No balance for token");
-        require(token.approve(to, amount), "Failed to approve withdraw recipient");
 
-        IERC20(tokenAddress).transfer(to, amount);
+        // No approve here: transfer doesn't need it, and it would leave the recipient
+        // with an allowance to pull later profits.
+        require(token.transfer(to, amount), "Withdraw transfer failed");
         emit WithdrawSuccessful(tokenAddress, amount, to);
         console.log("Balance of recipient after transfer: %s", token.balanceOf(to));
     }

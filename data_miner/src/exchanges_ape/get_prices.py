@@ -6,8 +6,6 @@ import os
 import json
 from web3 import Web3
 
-os.environ['WEB3_INFURA_PROJECT_ID'] = '346b7bbea8654bceb64ab5f09cfae845'
-
 # Sushiswap router contract address
 SUSHISWAP_ROUTER_ADDRESS = "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F"
 # Uniswap router contract address

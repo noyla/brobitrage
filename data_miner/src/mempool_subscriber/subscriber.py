@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 
 import aiohttp
 
@@ -45,7 +46,7 @@ def get_ids_from_json(json_file_path):
 
 # The main coroutine that will start both the get_event and process_transactions coroutines
 async def main():
-    chain_base_api_key = '2fKHzc3WisZlqBKJUPZ7ELIoO6V'
+    chain_base_api_key = os.environ['CHAINBASE_API_KEY']
     chain_base_network = 'ethereum-mainnet'
     addresses = get_ids_from_json('../exchanges_graphQL/sushiswap_tokens.json')
     queue = UniqueTransactionQueue()
