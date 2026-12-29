@@ -11,6 +11,7 @@ Per day it writes to --data-dir:
   liq_absorbs  when Compound V3 took positions over
   liq_blocks   the time of each block
   liq_txs      every transaction, failed ones included, sent to a contract that liquidated something that day
+  liq_tries    failed ones among those that name a borrower (or vault) liquidated that day
 """
 import argparse
 import os
@@ -25,6 +26,7 @@ import pyarrow.parquet as pq
 
 from l2_bids import KEPT_SENDS
 from l2_fetch import HttpFile, list_files
+from liq_backtest import decode, loan_name
 from liq_scan import ABSORB, LIQUIDATIONS, ORACLES, load_scan, sample_days
 
 KEY = ["BLOCK_NUMBER", "TRANSACTION_INDEX"]
@@ -99,6 +101,38 @@ def read_traces(job, keys, feeds):
     return out
 
 
+def named(data, names):
+    """Which of these addresses occur in some call data. Bots pack it tightly, so any byte can be the start."""
+    data = (data or "").lower().removeprefix("0x")[:6000]
+    return {data[i:i + 40] for i in range(0, len(data) - 39, 2)} & names
+
+
+def read_tries(job, contracts, names):
+    file, out = pq.ParquetFile(HttpFile(*job), pre_buffer=True), []
+    for g in range(file.metadata.num_row_groups):
+        table = file.read_row_group(g, columns=KEY + ["TO_ADDRESS", "INPUT"])
+        table = table.filter(pc.is_in(pc.utf8_lower(pc.cast(table["TO_ADDRESS"], pa.string())), value_set=contracts))
+        for block, tx, data in zip(*(table[c].to_pylist() for c in KEY + ["INPUT"])):
+            out += [(int(block), int(tx), "0x" + n) for n in named(data, names)]
+    return out
+
+
+def fetch_tries(chain, day, data_dir, workers):
+    path = lambda n: f"{data_dir}/{chain}_liq_{n}_{day}.parquet"
+    if os.path.exists(path("tries")):
+        return
+    con = duckdb.connect()
+    logs = con.execute(f"select address, data, t1, t2, t3, t4 from '{path('logs')}' where t1 in ({', '.join(map(repr, LIQUIDATIONS))})")
+    columns = [c[0] for c in logs.description]
+    names = {loan_name(decode(dict(zip(columns, row)), [], ""))[2:] for row in logs.fetchall()}
+    contracts = pa.array([c for c, in con.execute(f"select distinct contract from '{path('txs')}'").fetchall()])
+    with ThreadPoolExecutor(workers) as pool:
+        tries = [t for found in pool.map(lambda j: read_tries(j, contracts, names), list_files(chain, "transactions_failed", day)) for t in found]
+    block, tx, name = zip(*tries) if tries else ((), (), ())
+    table = pa.table({"block": pa.array(block, pa.int64()), "tx": pa.array(tx, pa.int32()), "name": pa.array(name, pa.string())})
+    save([table], path("tries"), "select * from raw order by all")
+
+
 def save(tables, path, query):
     con = duckdb.connect(config={"threads": 2})
     con.register("raw", pa.concat_tables(tables, promote_options="permissive"))
@@ -156,6 +190,8 @@ def main():
     scans = load_scan(f"{a.data_dir}/{a.chain}_scan.jsonl")
     for day in a.days + (sorted(sample_days(scans)) if a.sample else []):
         print(fetch_day(a.chain, scans[day], a.data_dir, a.workers), flush=True)
+        if scans[day]["groups"]:
+            fetch_tries(a.chain, day, a.data_dir, a.workers)
 
 
 if __name__ == "__main__":

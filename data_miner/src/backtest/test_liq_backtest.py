@@ -4,7 +4,8 @@ import unittest
 import numpy as np
 
 from l2_backtest import MAJORS
-from liq_backtest import DEPOSIT, NULL, TRANSFER, Feed, Prices, combine, decode, find_wait, landing_blocks, public_after, recipients, since_public, token_moves, worthwhile_seconds
+from liq_backtest import DEPOSIT, NULL, TRANSFER, Feed, Prices, combine, decode, find_wait, landing_blocks, public_after, recipients, since_failure, since_public, token_moves, worthwhile_seconds
+from liq_fetch import named
 from liq_scan import LIQUIDATIONS, sample_days
 
 WETH, USDC = list(MAJORS["base"])[:2]
@@ -95,6 +96,17 @@ class Waiting(unittest.TestCase):
         self.assertEqual(since_public(wait=12, newest=12, released=9), 3)
         self.assertEqual(since_public(wait=40, newest=12, released=9), 31)
         self.assertEqual(since_public(wait=40, newest=5, released=9), 5)
+
+    def test_a_failed_attempt_shows_the_loan_was_not_open_yet(self):
+        tries = [(100, 4), (107, 2), (110, 9)]
+        self.assertEqual(since_failure(tries, 110, 5), 3)   # the one at (110, 9) came second in the race
+        self.assertEqual(since_failure(tries, 110, 12), 0)
+        self.assertIsNone(since_failure(tries, 100, 4))
+
+    def test_addresses_are_found_anywhere_in_call_data(self):
+        a, b = "ab" * 20, "cd" * 20
+        self.assertEqual(named("0x12345678" + "00" * 3 + a.upper() + "ff", {a, b}), {a})
+        self.assertEqual(named(None, {a}), set())
 
 
 def tx(value, wait, auction=False, contract=BOT, paid=None):

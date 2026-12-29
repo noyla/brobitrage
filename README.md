@@ -52,3 +52,13 @@ python l2_backtest.py --chain arbitrum --out arbitrum                       # Ba
 python l2_bids.py --chain base --day 2026-12-15                             # optional, after l2_backtest, ~8 min: ETH paid away as bids
 python -m unittest test_l2_backtest
 ```
+
+A third backtest asks whether a flash-loan liquidation bot would pay on Base or Arbitrum, over a year.
+Findings will be added once the Base run is finished.
+
+```
+python liq_scan.py --chain arbitrum --start 2025-12-22 --end 2026-12-21     # counts liquidations on every day of the year
+python liq_fetch.py --chain arbitrum --sample                               # downloads 19 sampled days: ~1 min each, Base ~4 min each
+python liq_backtest.py --chain arbitrum --out liq_arbitrum
+python -m unittest test_liq_backtest
+```

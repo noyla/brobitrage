@@ -13,6 +13,8 @@ For every liquidation on the sampled days this works out
            reached a level at least as bad as when it was liquidated (Compound V3: since the protocol
            took the position over and put its collateral on sale). Time during which the trade was
            allowed but not yet worth half its final value does not count: waiting was right then.
+           Nor does time before the last failed attempt on the same loan: a liquidator who tries and
+           fails shows that it could not be had yet, whatever the price feed said.
   auction  Chainlink sells the right to use a new price first (SVR). The winner liquidates in the same
            transaction and passes most of the bonus on as its bid; speed does not win these. For
            everybody else that price counts from the moment it becomes public, seconds later.
@@ -120,6 +122,11 @@ def decode(log, moves, weth):
     else:  # fluid
         out = None, token(w[1]), w[1], token(w[2]), w[2]
     return dict(zip(("borrower", "coll", "coll_amount", "debt", "debt_amount"), out), kind=kind, protocol=at)
+
+
+def loan_name(liq):
+    """What a bot has to name to go for this loan: its borrower, or the vault where a protocol sells in bulk."""
+    return liq["borrower"] or liq["protocol"]
 
 
 def net_flows(moves):
@@ -246,6 +253,12 @@ def since_public(wait, newest, released):
     return max(wait - released, 0) if newest >= released else min(wait, newest)
 
 
+def since_failure(tries, block, tx):
+    """Blocks since the last failed attempt before (block, tx), None without one. Later ones just lost the race."""
+    i = bisect_left(tries, (block, tx)) - 1
+    return block - tries[i][0] if i >= 0 else None
+
+
 def find_wait(liq, reads, feeds, price_of, block, tx, auctioned=(), released=0):
     """Blocks. A loan is as unhealthy as at its liquidation only once every feed is that bad."""
     is_dollar = lambda feed: any(abs(feed.level / 10 ** f - 1) < 0.02 for f in (8, 18))
@@ -303,6 +316,10 @@ def analyse_day(job):
     absorbs = collections.defaultdict(list)
     for r in rows(f"select * from {src('absorbs')} order by block, tx"):
         absorbs[r["protocol"], r["coll"]].append((r["block"], r["tx"]))
+
+    tries = collections.defaultdict(list)
+    for r in rows(f"select * from {src('tries')} order by block, tx"):
+        tries[r["name"]].append((r["block"], r["tx"]))
 
     def absorbed(liq, block, tx):
         """Compound V3 sells collateral from the moment it takes a position over: blocks since the last time."""
@@ -394,6 +411,9 @@ def analyse_day(job):
             legs = [(prices.index(q[side], block), sign * (price_of(q[side]) or 0) * q[side + "_amount"])
                     for q in liqs for side, sign in (("coll", 1), ("debt", -1))]
             wait = min(allowed, worthwhile_seconds(value, legs, prices.series, second_of(block), allowed))
+        failures = [since_failure(tries[loan_name(q)], block, tx) for q in liqs]
+        if wait is not None:
+            wait = min([wait] + [f * 86400 / n_blocks for f in failures if f is not None])
         out.append({"day": day, "block": block, "tx": tx, "kinds": sorted({q["kind"] for q in liqs}), "liquidations": len(liqs),
                     "contract": m["contract"], "sender": m["sender"], "gross": gross, "debt": debt_usd, "value": value, "all_income": raw,
                     "fee": m["fee"] * eth_usd, "paid": paid, "wait_s": wait, "allowed_s": allowed,
@@ -523,7 +543,7 @@ def main():
     p.add_argument("--out", help="write <out>.json")
     a = p.parse_args()
     weights = sample_days(load_scan(f"{a.data_dir}/{a.chain}_scan.jsonl"))
-    missing = [d for d in weights if not os.path.exists(f"{a.data_dir}/{a.chain}_liq_txs_{d}.parquet")]
+    missing = [d for d in weights if not os.path.exists(f"{a.data_dir}/{a.chain}_liq_tries_{d}.parquet")]
     if missing:
         raise SystemExit(f"run liq_fetch.py --chain {a.chain} --sample first; missing {', '.join(sorted(missing))}")
     with ProcessPoolExecutor(a.workers) as pool:
