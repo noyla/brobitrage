@@ -42,3 +42,13 @@ python -m unittest test_backtest
 ```
 
 See [RESULTS.md](data_miner/src/backtest/RESULTS.md) for what it found.
+
+A second backtest covers Base and Arbitrum with Uniswap V2/V3/V4 and similar pools, and also measures
+what real arbitrage bots earned. Findings are in [RESULTS_L2.md](data_miner/src/backtest/RESULTS_L2.md).
+
+```
+python l2_fetch.py --chain arbitrum --start 2026-12-15 --end 2026-12-21     # Arbitrum: ~1 min and 50 MB kept per day
+python l2_backtest.py --chain arbitrum --out arbitrum                       # Base: ~5 min, 550 MB and up to 7 GB of memory per day
+python l2_bids.py --chain base --day 2026-12-15                             # optional, after l2_backtest, ~8 min: ETH paid away as bids
+python -m unittest test_l2_backtest
+```

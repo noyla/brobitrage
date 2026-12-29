@@ -1,6 +1,7 @@
 node_modules
 .env
 backtest_data/
+l2_data/
 __pycache__/
 
 # Hardhat files
