@@ -1,7 +1,7 @@
 # Backtest results: Base and Arbitrum, Uniswap V2/V3/V4 and similar pools
 
 **There is real money on Base, but a bot like this one would not get it.** If the trade
-lands one block later than the best case, about 90% of the simulated profit is gone.
+lands one block (a fraction of a second) later than the best case, over 90% of the simulated profit is gone.
 
 Data: Base 15-19 Dec 2026 (5 days), Arbitrum 15-21 Dec 2026 (7 days). Dollar values use the median
 ETH price of each period ($1,442 and $1,462).
@@ -9,17 +9,22 @@ ETH price of each period ($1,442 and $1,462).
 ## 1. What this bot would have earned
 
 Two-pool routes and three-pool routes through WETH, best trade size, after pool fees and gas.
-Average per day; "delay" is how many blocks pass between seeing a gap and the trade landing.
+Average per day, by how long the trade takes to land after the gap appears.
 
-| Base (2 s blocks) | Won | Failed | Net per day | | Arbitrum (0.25 s blocks) | Won | Failed | Net per day |
+| Base: lands after | Won | Failed | Net per day | | Arbitrum: lands after | Won | Failed | Net per day |
 |---|---|---|---|---|---|---|---|---|
-| 1 block, never beaten | 11,170 | 0 | $553 | | 1 block, never beaten | 582 | 0 | $79 |
-| 2 blocks | 3,945 | 7,225 | $31 | | 2 blocks | 213 | 368 | $9 |
-| 3 blocks | 3,358 | 7,813 | $19 | | 4 blocks | 141 | 441 | $3 |
-| 5 blocks | 2,866 | 8,305 | $15 | | 20 blocks (5 s) | 96 | 486 | $1 |
+| 1 block (0.2 s), never beaten | 10,933 | 0 | $523 | | 1 block (0.3 s), never beaten | 503 | 0 | $74 |
+| 2 blocks (0.4 s) | 3,796 | 7,137 | $31 | | 2 blocks (0.6 s) | 155 | 348 | $7 |
+| 5 blocks (1 s) | 2,756 | 8,177 | $15 | | 5 blocks (1.4 s) | 78 | 426 | $0 |
+| 10 blocks (2 s) | 2,175 | 8,758 | $10 | | 10 blocks (3 s) | 62 | 441 | $0 |
+| 25 blocks (5 s) | 1,552 | 9,380 | $2 | | 25 blocks (7 s) | 50 | 453 | $0 |
+
+**Correction (29 Dec 2026):** an earlier version of this table said Base blocks take 2 seconds and labelled
+its delays 2 to 10 seconds. Base had moved to 0.2 s blocks before this period, so those delays were really
+0.2 to 1 second. Block time is now measured from the data.
 
 - The first row is a ceiling: it assumes you land first in the next block every time and bid nothing.
-- With the trade size capped to the liquidity we can see for certain, the 2-block rows are $21 and $6.
+- With the trade size capped to the liquidity we can see for certain, the 2-block rows are $21 and $5.
 - Servers, node access and development are not deducted. $31 a day has to pay for all of them.
 
 ## 2. What real bots earned
@@ -71,7 +76,8 @@ Base days were checked, in ETH:
 - Pools are treated as constant product inside the current price range; larger trades are approximate.
 - Pool state is unknown each day until a pool's first event. Stable-curve pools and pools with fewer
   than 20 swaps are not priced.
-- Tokens whose gap stays open for an hour or more are dropped as untradeable (transfer taxes, blocks).
+- Tokens whose gap stays open for 5 minutes or more are dropped: transfer taxes, or collapsed tokens whose
+  pools hold far less than modelled. With a 1-hour limit, two such gaps would add $980 a day on Base.
 - Arbitrum's express-lane auction (Timeboost) costs are not included, so real bots there kept less.
 - Bots may also earn from trades that are not circular, such as against centralised exchanges.
 - Gross gain from logs is slightly high: on the two traced days it was 7% and 1% above the traces. One

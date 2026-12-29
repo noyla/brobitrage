@@ -38,7 +38,7 @@ def fetch_sends(con, a, dest):
         table = pq.ParquetFile(HttpFile(*job), pre_buffer=True).read(columns=COLUMNS)
         block, tx = (pc.cast(table[c], pa.int64()) for c in ("BLOCK_NUMBER", "TRANSACTION_INDEX"))
         wanted = pc.is_in(pc.add(pc.multiply(block, 100000), tx), value_set=keys)
-        return table.filter(pc.and_(wanted, pc.or_(pc.greater(table["VALUE"], 0), pc.invert(table["STATUS"]))))
+        return table.filter(pc.and_(wanted, pc.or_(pc.fill_null(pc.greater(table["VALUE"], 0), False), pc.invert(table["STATUS"]))))
 
     with ThreadPoolExecutor(a.workers) as pool:
         traces = pa.concat_tables(pool.map(read, list_files(a.chain, "traces", a.day)))

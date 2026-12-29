@@ -32,7 +32,6 @@ MAJORS = {
                  "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": "USDT", "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8": "USDC.e",
                  "0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f": "WBTC", "0x912ce59144191c1204e64559fe8253a0e49e6548": "ARB"},
 }
-BLOCK_SECONDS = {"base": 2.0, "arbitrum": 0.25}
 Q96 = 2.0 ** 96
 
 
@@ -399,7 +398,8 @@ def simulate(pools, price, majors, gas_cost, delays, stuck_blocks, last_block, c
             when = np.array([grid[s] + d - 1 for d in delays])
             later = route_profit([leg(p, t, when) for p, t in path], capped) * price[loan] - gas_cost
             found.append((token, int(grid[s]), length, best[s], later))
-    # Gaps nobody closes for an hour belong to tokens that cannot be traded normally.
+    # Bots close real gaps within seconds. One that stays open for minutes belongs to a token that cannot be
+    # traded normally: transfer taxes, or a collapsed token whose pool has far less liquidity than modelled.
     # Such a token's other gaps are not believable either (major tokens lose only the stuck gap).
     bad = {f[0] for f in found if f[2] >= stuck_blocks} - set(majors)
     kept = [f for f in found if f[0] not in bad and f[2] < stuck_blocks]
@@ -415,6 +415,7 @@ def simulate(pools, price, majors, gas_cost, delays, stuck_blocks, last_block, c
     return res, kept
 
 
+STUCK_SECONDS = 300
 FAIL_SHARE = 0.4  # a reverted attempt stops at the first check and burns less gas
 
 
@@ -431,14 +432,17 @@ def analyse_day(job):
     pools, dropped = load_pools(ev, tokens)
     del ev
     price = eth_prices(pools, majors)
-    last_block, gas_price = con.execute(f"select max(block), median(fee / gas) filter (gas > 0 and fee > 0) from {src('txs')}").fetchone()
+    first_block, last_block, gas_price = con.execute(
+        f"select min(block), max(block), median(fee / gas) filter (gas > 0 and fee > 0) from {src('txs')}").fetchone()
+    # Measured, not assumed: Base went from 2 s to 0.2 s blocks in late 2026.
+    block_seconds = 86400 / (last_block - first_block + 1)
     gas_cost = a.gas * gas_price
-    out = {"day": day, "eth_usd": 1e-6 / price[usdc], "gas_cost_eth": gas_cost, "pools_priced": len(pools), "pools_not_priced": dropped,
+    out = {"day": day, "eth_usd": 1e-6 / price[usdc], "gas_cost_eth": gas_cost, "block_seconds": block_seconds, "pools_priced": len(pools), "pools_not_priced": dropped,
            "bots": real_bots(con, src("swaps"), src("flows"), src("txs"), price, tokens, weth)}
     con.execute(f"copy arb to '{a.data_dir}/{a.chain}_arbs_{day}.parquet' (format parquet)")
     con.close()
     for label, capped in (("simulation", False), ("simulation_conservative_size", True)):
-        out[label], kept = simulate(pools, price, majors, gas_cost, a.delays, int(3600 / BLOCK_SECONDS[a.chain]), last_block, capped)
+        out[label], kept = simulate(pools, price, majors, gas_cost, a.delays, int(STUCK_SECONDS / block_seconds), last_block, capped)
         out[label]["largest_gaps"] = [(t, b, n, float(x)) for t, b, n, x, _ in sorted(kept, key=lambda f: -f[3])[:5]]
     return out
 
@@ -446,7 +450,7 @@ def analyse_day(job):
 def combine(parts, delays):
     days = len(parts)
     mean = lambda k: sum(p[k] for p in parts) / days
-    out = {"days": [p["day"] for p in parts], **{k: mean(k) for k in ("eth_usd", "gas_cost_eth", "pools_priced", "pools_not_priced")},
+    out = {"days": [p["day"] for p in parts], **{k: mean(k) for k in ("eth_usd", "gas_cost_eth", "block_seconds", "pools_priced", "pools_not_priced")},
            "real_bots": combine_bots([p["bots"] for p in parts], days)}
     for label in ("simulation", "simulation_conservative_size"):
         sims = [p[label] for p in parts]
@@ -469,7 +473,7 @@ def main():
     p.add_argument("--workers", type=int, default=2, help="days analysed in parallel, up to ~5 GB of memory each")
     p.add_argument("--out", help="write <out>.json")
     a = p.parse_args()
-    a.delays = a.delays or ([1, 2, 3, 5] if a.chain == "base" else [1, 2, 4, 8, 20])
+    a.delays = a.delays or [1, 2, 5, 10, 25]
     # `txs` is written last, so its presence means the day is complete.
     days = sorted(f[-18:-8] for f in glob.glob(f"{a.data_dir}/{a.chain}_txs_{a.days}.parquet"))
     if not days:
