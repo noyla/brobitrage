@@ -20,8 +20,8 @@ chain. Busy days are sampled most heavily, and each day is weighted by the days 
 
 - On Base nearly all of it ($26.7M) is Morpho loans. On Arbitrum most ($2.9M) is Aave.
 - **Auctions now decide most of it.** Chainlink sells the right to use a new price first. The winner
-  liquidates in the same transaction; everybody else sees that price 2 to 4 seconds later. No auctions
-  appear in the January and early February samples. Since March they cover about two thirds of the money on both chains.
+  liquidates in the same transaction; everybody else sees that price 2 to 4 seconds later. The samples
+  before March contain almost none ($9). Since March they cover about two thirds of the money on both chains.
 - What is not auctioned goes quickly: since March 96% of it on Base and 69% on Arbitrum was taken in the
   first possible block.
 
