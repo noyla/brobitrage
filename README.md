@@ -54,7 +54,8 @@ python -m unittest test_l2_backtest
 ```
 
 A third backtest asks whether a flash-loan liquidation bot would pay on Base or Arbitrum, over a year.
-Findings will be added once the Base run is finished.
+Findings are in
+[RESULTS_LIQUIDATIONS.md](data_miner/src/backtest/RESULTS_LIQUIDATIONS.md).
 
 ```
 python liq_scan.py --chain arbitrum --start 2025-12-22 --end 2026-12-21     # counts liquidations on every day of the year

@@ -222,7 +222,7 @@ def load_feeds(rows):
     for r in rows:
         kind = ORACLES[r["t1"]]
         if kind == "chainlink":
-            key, value = "", int(r["t2"], 16)
+            key, value = "", int(r["t2"], 16) if r["t2"] else words(r["data"])[0]  # some contracts index nothing
         elif kind == "redstone":
             value, key = words(r["data"])[:2]
         else:
@@ -239,18 +239,18 @@ def matches(feed, price):
     return any(abs(feed.level / 10 ** f / (price * 10 ** d) - 1) < 0.1 for f in (8, 18) for d in (6, 8, 18))
 
 
-def public_after(ages):
-    """Seconds until an auctioned price is public. Everybody waits for that moment, so most ordinary
-    liquidations come right then. ages: whole seconds from the newest price to each of them."""
-    ages = [a for a in ages if 1 <= a <= 5]
-    return collections.Counter(ages).most_common(1)[0][0] if len(ages) >= 20 else 2
+def public_after(ages, default):
+    """Seconds until a protocol lets everybody use an auctioned price. They all wait for that moment, so most
+    ordinary liquidations come right then. ages: whole seconds from the newest price to each of them."""
+    ages = [a for a in ages if a <= 12]
+    return collections.Counter(ages).most_common(1)[0][0] if len(ages) >= 20 else default
 
 
 def since_public(wait, newest, released):
     """Blocks since an auctioned price was public. wait: blocks since the price was that bad; newest:
     blocks since the last update; released: blocks since the last update had to be public by now."""
-    # A liquidation before the newest price was public used it some other way, or an older one: no opening.
-    return max(wait - released, 0) if newest >= released else min(wait, newest)
+    # If it came sooner after the newest price, the price had only just become usable: no opening.
+    return max(wait - released, 0) if newest >= released else 0
 
 
 def since_failure(tries, block, tx):
@@ -331,18 +331,22 @@ def analyse_day(job):
     history = con.execute(f"""select distinct address from read_parquet('{data_dir}/{chain}_liq_logs_*.parquet', filename=true)
         where t1 = '{AUCTION}' and right(filename, 18) <= '{day}.parquet'""").fetchall()
     auctioned = {a for a, in history}
-    ages = []
+    ages = collections.defaultdict(list)
+    sold = {LIQUIDATIONS.get(l["t1"]) for ls in logs.values() if any(l["t1"] == AUCTION for l in ls) for l in ls}
     for k, ls in logs.items():
         used = [f for f in feeds if f[0] in auctioned and f[0] in reads[k]]
-        if len(used) == 1 and "aave" in {LIQUIDATIONS.get(l["t1"]) for l in ls} and not any(l["t1"] == AUCTION for l in ls):
+        if len(used) == 1 and not any(l["t1"] == AUCTION for l in ls):
             i = bisect_left(feeds[used[0]].keys, k) - 1
             if i >= 0:
-                ages.append(second_of(k[0]) - second_of(feeds[used[0]].keys[i][0]))
-    lag_seconds = public_after(ages)
+                for kind in {LIQUIDATIONS[l["t1"]] for l in ls if l["t1"] in LIQUIDATIONS}:
+                    ages[kind].append(second_of(k[0]) - second_of(feeds[used[0]].keys[i][0]))
+    lags = {kind: public_after(ages[kind], 2 if kind in sold or kind == "aave" else 0) for kind in set(LIQUIDATIONS.values())}
 
-    def released(block):
+    def released(block, kind):
         """Blocks between now and the last moment at which a new price would be public by now."""
-        return block - (int(block_ts["block"][np.searchsorted(block_ts["ts"], midnight + second_of(block) - lag_seconds, side="right") - 1]))
+        if not lags[kind]:
+            return 0
+        return block - (int(block_ts["block"][np.searchsorted(block_ts["ts"], midnight + second_of(block) - lags[kind], side="right") - 1]))
 
     parsed, trades = {}, []
     for k, ls in logs.items():
@@ -363,10 +367,10 @@ def analyse_day(job):
                     others.add(a)
         parsed[k] = liqs, net, own, others - own
         trades += pool_trades(k[0], net, own | {NULL})
-        # What leaves the borrower's own address is the protocol's cut (receipt tokens), nobody's profit.
+        # Receipt tokens that leave the borrower's own address for good are the protocol's cut, nobody's profit.
         borrowers = {q["borrower"] for q in liqs} - own
         for t, a, b, x in moves:
-            if a in borrowers and b not in own:
+            if a in borrowers and b not in own and net[b][t] > 0.99 * x:
                 net[b][t] -= x
     prices.learn(trades)
 
@@ -398,7 +402,7 @@ def analyse_day(job):
             else:
                 gross, debt_usd = float("nan"), float("nan")
         waits = [absorbed(q, block, tx) if q["kind"] == "compound3" else find_wait(
-            q, reads[block, tx], feeds, price_of, block, tx, auctioned if q["kind"] == "aave" else (), released(block)) for q in liqs]
+            q, reads[block, tx], feeds, price_of, block, tx, auctioned, released(block, q["kind"])) for q in liqs]
         waits = [w for w in waits if w is not None]
         allowed = min(waits) * 86400 / n_blocks if waits else None
         wait = allowed
@@ -422,7 +426,7 @@ def analyse_day(job):
     contracts = {r["contract"]: r for r in rows(f"""select contract, count(*) txs, count(*) filter (status = 0) failed, sum(fee) * {eth_mid} fees,
         sum(fee) filter (status = 0) * {eth_mid} failed_fees from {src('txs')} group by 1""")}
     return {"day": day, "eth_usd": eth_mid, "block_seconds": 86400 / n_blocks, "txs": out, "contracts": contracts,
-            "public_after_s": lag_seconds if auctioned else None}
+            "public_after_s": {k: v for k, v in lags.items() if v} if auctioned else None}
 
 
 def landing_blocks(delay, block_seconds):

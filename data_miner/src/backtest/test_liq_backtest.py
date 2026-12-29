@@ -4,9 +4,9 @@ import unittest
 import numpy as np
 
 from l2_backtest import MAJORS
-from liq_backtest import DEPOSIT, NULL, TRANSFER, Feed, Prices, combine, decode, find_wait, landing_blocks, public_after, recipients, since_failure, since_public, token_moves, worthwhile_seconds
+from liq_backtest import DEPOSIT, NULL, TRANSFER, Feed, Prices, combine, decode, find_wait, landing_blocks, load_feeds, public_after, recipients, since_failure, since_public, token_moves, worthwhile_seconds
 from liq_fetch import named
-from liq_scan import LIQUIDATIONS, sample_days
+from liq_scan import LIQUIDATIONS, ORACLES, sample_days
 
 WETH, USDC = list(MAJORS["base"])[:2]
 TKN, VAULT, BOT, USER, POOL = ("0x" + c * 40 for c in "abcde")
@@ -72,6 +72,12 @@ class Waiting(unittest.TestCase):
         self.assertEqual(self.feed.wait(31, 0, True), 1)
         self.assertIsNone(self.feed.wait(1, 0, False))
 
+    def test_both_chainlink_layouts(self):
+        t1 = next(t for t, k in ORACLES.items() if k == "chainlink")
+        row = {"address": "f", "t1": t1, "block": 1, "tx": 1}
+        feeds = load_feeds([{**row, "t2": hex(2000), "data": "0" * 64}, {**row, "block": 2, "t2": None, "data": f"{1990:064x}" + "0" * 128}])
+        self.assertEqual(feeds["f", ""].values, [2000, 1990])
+
     def test_every_feed_must_be_bad(self):
         eth = Feed([(1, 0, 2100 * 10 ** 8), (10, 0, 2000 * 10 ** 8)])
         tkn = Feed([(1, 0, 4 * 10 ** 8), (18, 0, 3 * 10 ** 8)])
@@ -91,11 +97,11 @@ class Waiting(unittest.TestCase):
 
 
     def test_auctioned_prices_count_from_the_moment_they_are_public(self):
-        self.assertEqual(public_after([3] * 15 + [2] * 5 + [4] * 9 + [0] * 40), 3)
-        self.assertEqual(public_after([3] * 5), 2)  # too few to tell
+        self.assertEqual(public_after([3] * 15 + [2] * 5 + [4] * 9 + [40] * 40, 2), 3)
+        self.assertEqual(public_after([3] * 5, 2), 2)  # too few to tell
         self.assertEqual(since_public(wait=12, newest=12, released=9), 3)
         self.assertEqual(since_public(wait=40, newest=12, released=9), 31)
-        self.assertEqual(since_public(wait=40, newest=5, released=9), 5)
+        self.assertEqual(since_public(wait=40, newest=5, released=9), 0)
 
     def test_a_failed_attempt_shows_the_loan_was_not_open_yet(self):
         tries = [(100, 4), (107, 2), (110, 9)]
@@ -125,7 +131,7 @@ class Totals(unittest.TestCase):
         self.assertEqual([landing_blocks(d, 2.0) for d in (0.2, 2, 5)], [1, 1, 3])
 
     def test_auctioned_liquidations_are_not_for_the_fast(self):
-        part = {"day": "d", "block_seconds": 0.5, "public_after_s": 3, "contracts": {"house": {"fees": 9, "txs": 1, "failed": 0}},
+        part = {"day": "d", "block_seconds": 0.5, "public_after_s": {"aave": 3}, "contracts": {"house": {"fees": 9, "txs": 1, "failed": 0}},
                 "txs": [tx(100.0, 60, True, "house", {"till": 95.0, "bidder": 5.0}), tx(20.0, 0, paid={"wallet": 20.0})]}
         r = combine([part], {"d": 1}, [1])
         self.assertEqual(r["auctions"]["bids"], 95)
