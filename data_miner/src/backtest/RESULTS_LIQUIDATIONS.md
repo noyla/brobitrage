@@ -20,9 +20,10 @@ chain. Busy days are sampled most heavily, and each day is weighted by the days 
 
 - On Base nearly all of it ($26.7M) is Morpho loans. On Arbitrum most ($2.9M) is Aave.
 - **Auctions now decide most of it.** Chainlink sells the right to use a new price first. The winner
-  liquidates in the same transaction; everybody else sees that price 2 to 4 seconds later. The samples
-  before March contain almost none ($9). Since March they cover about two thirds of the money on both chains.
-- What is not auctioned goes quickly: since March 96% of it on Base and 69% on Arbitrum was taken in the
+  liquidates in the same transaction, usually 2 to 3 seconds after the price was published. From that block on
+  everybody can use it. If nobody buys it, everybody can use it 30 to 31 seconds after it was published. The samples
+  before March contain almost no auctions ($9). Since March they cover about two thirds of the money on both chains.
+- What is not auctioned goes quickly: since March 92% of it on Base and 57% on Arbitrum was taken in the
   first possible block.
 
 ## 2. What a new bot would have made
@@ -31,16 +32,23 @@ Net of transaction fees and failed attempts, by how long after the opening its t
 
 | Lands after | Base, year | of which since March | Arbitrum, year | of which since March |
 |---|---|---|---|---|
-| 0.2 s | $665k | $115k | $617k | $195k |
-| 0.5 s | $608k | $58k | $298k | $110k |
-| 1 s | $559k | $9k | $254k | $86k |
-| **2 s** | **$515k** | **-$35k** | **$176k** | **$36k** |
-| 5 s | $116k | -$72k | $122k | $17k |
-| 10 s | -$21k | -$87k | $91k | $7k |
+| 0.2 s | $949k | $399k | $691k | $269k |
+| 0.5 s | $693k | $143k | $348k | $160k |
+| 1 s | $597k | $47k | $273k | $106k |
+| **2 s** | **$513k** | **-$37k** | **$183k** | **$43k** |
+| 5 s | $105k | -$83k | $121k | $16k |
+| 10 s | -$33k | -$99k | $89k | $6k |
 
-- **Main uncertainty:** the exact moment an auctioned price becomes public is inferred from when ordinary
-  liquidations start. With more generous readings, the 2-second result since March is up to $332k on Base
-  and $70k on Arbitrum. At 5 seconds it is at most $55k and $19k.
+- **Corrected on 30 December 2026.** The first version of this report assumed that an auctioned price becomes public
+  about 2 seconds after it was published, and gave a range of up to $332k for Base at 2 s because that was only
+  inferred. The delay has now been read from the price feeds block by block, and that range no longer applies. The
+  results at 2 s hardly changed; those at 0.2 to 1 s went up.
+- **Checked on Base:** 26 of 26 unsold prices became usable after 30.2 to 31.0 s, and 60 of 60 sold ones in the block of
+  their sale. For Arbitrum the same delay is assumed from a shorter live measurement.
+- **Second opinion:** the watch-only bot (separate project) tested the same trades against the state of the chain. In four
+  crash moments on 3 and 4 December (154 trades) both methods agreed on every auction, and on 95% of the wins and
+  losses at 0.5 s and 90% at 2 s.
+- These are upper estimates: other bots would react to a new competitor.
 - Base had 2-second blocks early in the year, so its January and February results do not change below 2 s.
 - Servers, development and the risk of bugs are not deducted.
 - One event on 5 February makes up about $32k of the Arbitrum result.
@@ -72,6 +80,7 @@ and their fees include those.
 
 ## Limits
 
+- Only sales of prices inside liquidations are in the data. In a check of two crash days 12% of sales were missing.
 - 19 days stand for the year. The busiest five are counted in full; the rest are estimates.
 - Failed attempts are only recognised when they name the borrower or vault in their call data.
 - Bids for priority on Arbitrum (Timeboost) that are paid outside the transaction are not visible.

@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from l2_backtest import MAJORS
-from liq_backtest import DEPOSIT, NULL, TRANSFER, Feed, Prices, combine, decode, find_wait, landing_blocks, load_feeds, public_after, recipients, since_failure, since_public, token_moves, worthwhile_seconds
+from liq_backtest import DEPOSIT, NULL, TRANSFER, Feed, Prices, combine, decode, find_wait, landing_blocks, load_feeds, public_after, public_feed, recipients, since_failure, since_public, token_moves, worthwhile_seconds
 from liq_fetch import named
 from liq_scan import LIQUIDATIONS, ORACLES, sample_days
 
@@ -102,6 +102,14 @@ class Waiting(unittest.TestCase):
         self.assertEqual(since_public(wait=12, newest=12, released=9), 3)
         self.assertEqual(since_public(wait=40, newest=12, released=9), 31)
         self.assertEqual(since_public(wait=40, newest=5, released=9), 0)
+
+    def test_auctioned_price_counts_from_its_sale_or_after_31_seconds(self):
+        feed = Feed([(100, 1, 50), (200, 1, 40), (210, 1, 30)])  # one block a second
+        public = public_feed(feed, [(103, 7)], lambda block: block + 31)
+        self.assertEqual(list(zip(public.keys, public.values)), [((103, 7), 50), ((231, -1), 40), ((241, -1), 30)])
+        self.assertEqual(public.wait(243, 0, bad_if_up=False), 2)
+        sold = public_feed(feed, [(103, 7), (212, 4)], lambda block: block + 31)  # the sale releases the newest price
+        self.assertEqual(list(zip(sold.keys, sold.values)), [((103, 7), 50), ((212, 4), 30)])
 
     def test_a_failed_attempt_shows_the_loan_was_not_open_yet(self):
         tries = [(100, 4), (107, 2), (110, 9)]

@@ -17,7 +17,8 @@ For every liquidation on the sampled days this works out
            fails shows that it could not be had yet, whatever the price feed said.
   auction  Chainlink sells the right to use a new price first (SVR). The winner liquidates in the same
            transaction and passes most of the bonus on as its bid; speed does not win these. For
-           everybody else that price counts from the moment it becomes public, seconds later.
+           everybody else that price counts from the sale on, or if nobody buys it, from 31 s after
+           it was published.
 A bot that needs D seconds to react could only have taken the liquidations with wait > D. It earns
 their value minus gas; on the others that were worth trying it pays for a failed attempt.
 Day totals are weighted by the number of days each sampled day stands for.
@@ -44,6 +45,8 @@ TRANSFER, DEPOSIT, WITHDRAWAL = (topic(s) for s in ("Transfer(address,address,ui
 KLINES = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision/data/spot/daily/klines"
 DECIMALS = {"WETH": 18, "WBTC": 8, "cbBTC": 8, "USDC": 6, "USDT": 6, "USDC.e": 6, "USDbC": 6}
 AUCTION = topic("SecondaryRoundIdUpdated(uint32)")
+AUCTION_USERS = {"aave", "morpho", "compound3", "euler"}  # protocols whose markets read auctioned prices
+UNSOLD_SECONDS = 31  # measured: an auctioned price nobody buys can be used by everybody after 30 to 31 s
 MAX_DEBT = 50e6  # more than this in one transaction is a made-up token, not a loan
 FAIL_SHARE = 0.4  # as in l2_backtest.py: a failed attempt stops early
 
@@ -246,6 +249,18 @@ def public_after(ages, default):
     return collections.Counter(ages).most_common(1)[0][0] if len(ages) >= 20 else default
 
 
+def public_feed(feed, sales, after_unsold):
+    """The feed as everybody else sees it: each price counts from the first sale after it was published, or
+    without one from after_unsold(block), even if newer prices are out by then. sales: sorted (block, tx)."""
+    rows = []
+    for key, value in zip(reversed(feed.keys), reversed(feed.values)):
+        j = bisect_left(sales, key)
+        usable = min([(after_unsold(key[0]), -1)] + sales[j:j + 1])
+        if not rows or usable < rows[-1][:2]:  # else a newer price became usable first
+            rows.append((*usable, value))
+    return Feed(rows[::-1])
+
+
 def since_public(wait, newest, released):
     """Blocks since an auctioned price was public. wait: blocks since the price was that bad; newest:
     blocks since the last update; released: blocks since the last update had to be public by now."""
@@ -332,7 +347,6 @@ def analyse_day(job):
         where t1 = '{AUCTION}' and right(filename, 18) <= '{day}.parquet'""").fetchall()
     auctioned = {a for a, in history}
     ages = collections.defaultdict(list)
-    sold = {LIQUIDATIONS.get(l["t1"]) for ls in logs.values() if any(l["t1"] == AUCTION for l in ls) for l in ls}
     for k, ls in logs.items():
         used = [f for f in feeds if f[0] in auctioned and f[0] in reads[k]]
         if len(used) == 1 and not any(l["t1"] == AUCTION for l in ls):
@@ -340,11 +354,24 @@ def analyse_day(job):
             if i >= 0:
                 for kind in {LIQUIDATIONS[l["t1"]] for l in ls if l["t1"] in LIQUIDATIONS}:
                     ages[kind].append(second_of(k[0]) - second_of(feeds[used[0]].keys[i][0]))
-    lags = {kind: public_after(ages[kind], 2 if kind in sold or kind == "aave" else 0) for kind in set(LIQUIDATIONS.values())}
+    # Protocols with their own rule (Moonwell waits 10 s) or none: measured from when they liquidate
+    lags = {kind: public_after(ages[kind], 0) for kind in set(LIQUIDATIONS.values()) - AUCTION_USERS}
+    sales = collections.defaultdict(list)
+    for k, ls in sorted(logs.items()):
+        for a in {l["address"] for l in ls if l["t1"] == AUCTION}:
+            sales[a].append(k)
+
+    def after_unsold(block):
+        i = np.searchsorted(block_ts["ts"], midnight + second_of(block) + UNSOLD_SECONDS)
+        return int(block_ts["block"][i]) if i < n_blocks else int(block_ts["block"][-1]) + 1
+
+    usable = {}
+    for (address, key), feed in feeds.items():
+        usable[address, key] = public_feed(feed, sales[address], after_unsold) if address in auctioned else feed
 
     def released(block, kind):
         """Blocks between now and the last moment at which a new price would be public by now."""
-        if not lags[kind]:
+        if not lags.get(kind):
             return 0
         return block - (int(block_ts["block"][np.searchsorted(block_ts["ts"], midnight + second_of(block) - lags[kind], side="right") - 1]))
 
@@ -402,7 +429,8 @@ def analyse_day(job):
             else:
                 gross, debt_usd = float("nan"), float("nan")
         waits = [absorbed(q, block, tx) if q["kind"] == "compound3" else find_wait(
-            q, reads[block, tx], feeds, price_of, block, tx, auctioned, released(block, q["kind"])) for q in liqs]
+            q, reads[block, tx], usable if q["kind"] in AUCTION_USERS else feeds, price_of, block, tx,
+            () if q["kind"] in AUCTION_USERS else auctioned, released(block, q["kind"])) for q in liqs]
         waits = [w for w in waits if w is not None]
         allowed = min(waits) * 86400 / n_blocks if waits else None
         wait = allowed
